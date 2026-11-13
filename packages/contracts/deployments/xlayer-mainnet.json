@@ -1,0 +1,43 @@
+{
+  "chainId": 196,
+  "network": "X Layer mainnet",
+  "deployedAt": "2026-11-13",
+  "tapeout": {
+    "factory": "0x1f09DAeFA827f02CBb40967cc91b259763760761",
+    "bem": "0x60e62Efa9405d6873C5deaBD4E6CC91c25363952"
+  },
+  "sillu": {
+    "treasury": "0x27CD8ceeA211C11Beaa2869A5705637ED65635AD",
+    "processorNumber": 417,
+    "processorCircuits": "0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4",
+    "processorTransistors": "0x80a7EB72bC4E559c47304Efe6a0f6e73717df5Cb",
+    "evalProbe": "0x544469AD0f6E0655a1f3EffD47b0009d50F701B8",
+    "payout": "0x96E854aBDdc5C618ca843956d1303017b586aB75"
+  },
+  "processorTerms": {
+    "name": "Sillu",
+    "symbol": "SILLU",
+    "partPriceBemBaseUnits": "1",
+    "supply": "1000000000000000000000000"
+  },
+  "firstChip": {
+    "circuitId": 1,
+    "what": "NOT gate, one NAND",
+    "netlist": "0x00000002000002"
+  },
+  "transactions": [
+    { "step": "deploy SilluTreasury", "hash": "0x19f61020450e08480eaf35368ba0c77edfadb0820958863dcd832b059c845bed", "block": 75777170 },
+    { "step": "approve 0.1 BEM to the treasury", "hash": "0x848b2e45e6f1bacaa56fc577b9a56054462b81a6b937d2f9af9f91c668caf705", "block": 75777173 },
+    { "step": "createProcessor", "hash": "0x1daee4aa6c678c65725c2f5c9eb141ab241fb792e753e99679243bc7edf1e4c6", "block": 75777175 },
+    { "step": "approve BEM to the parts contract", "hash": "0x22add867aefe85e014330893280886bb9ccb42f2ab9840d4d72babb2402aec0b", "block": 75777177 },
+    { "step": "buy one NAND part", "hash": "0x209d3799b8724baa152dee62d443be448d376223e8420261529107a83df23b20", "block": 75777179 },
+    { "step": "tape out the NOT gate", "hash": "0xa555d2a4493e8a54077a046d4ae55534bce1b6143a233b0580cebc1e46697857", "block": 75777181 },
+    { "step": "deploy EvalProbe", "hash": "0x3f20d77150e822222aca12d139dcef6b9da9014f3cbfc34e49ffb0e623a91b2c", "block": 75777183 },
+    { "step": "a contract runs the chip and checks NOT(0) = 1", "hash": "0x076d0a0c1380f5155a4b5c05f0753f2497a33bb904a8617a57a5747ad2086094", "block": 75777185 },
+    { "step": "forward part income to the payout address", "hash": "0x17c9fcad2adc96d268785146285b8aa9873620429dd5da341d67b25c501c013e", "block": 75777187 }
+  ],
+  "sourceVerification": {
+    "sourcify": "exact_match for SilluTreasury and EvalProbe, 2026-11-13",
+    "okxExplorer": "not yet verified there"
+  }
+}
