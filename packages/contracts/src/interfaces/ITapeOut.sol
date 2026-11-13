@@ -202,4 +202,11 @@ interface ICircuits {
     /// @param tokenId The circuit id.
     /// @return The holder's address.
     function ownerOf(uint256 tokenId) external view returns (address);
+
+    /// @notice Moves a circuit NFT (ERC-721). Calls no receiver hook on the new holder.
+    /// @dev Reverts unless the caller holds the circuit or is approved for it.
+    /// @param from The current holder.
+    /// @param to The new holder.
+    /// @param tokenId The circuit id.
+    function transferFrom(address from, address to, uint256 tokenId) external;
 }
