@@ -1,0 +1,422 @@
+# Sillu threat model
+
+Revision 2, 12 November 2026. Revision 1 was written on 2 November, before any contract code, from a
+plain description of what the system does with security left out on purpose. Method: the threat
+model pass from the Monad Foundation's article on writing secure code with LLMs. This revision
+follows a change in TapeOut itself and four design decisions, listed first.
+
+Section C is the definition of done. Every change to a contract or the server names the invariant
+ids it touches and the file and function that upholds each one. Ids are never reused: a removed
+invariant keeps its number and says why it went.
+
+The system this describes is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
+## What changed since revision 1
+
+1. TapeOut moved new processors to BEM on 8 November: creation costs 0.1 BEM, each parts purchase
+   carries a 0.01 BEM fee, part prices are set in BEM. The tape-out fee is still 0.0013 OKB in the
+   native coin. Sillu therefore holds two coins where revision 1 assumed one.
+2. One contract, the Fab, now carries both ways to a chip (paid and free) and holds the float.
+   Revision 1 had a separate Sponsor beside a direct path.
+3. Per-learner variants are gone. Every learner gets the same lesson, and the Grader marks the first
+   chip of each distinct design, so a copy is shown as a copy.
+4. A lesson's tests are data stored on chain with the lesson (a truth table, or recorded runs), not
+   a reference chip run beside the learner's. Small lessons are graded inside the tape-out
+   transaction; wide ones in later transactions that pick up where the last stopped.
+5. Seats (an institution paying for a class) are not in the first version. Their invariants are
+   parked, not deleted.
+6. A new attack was found and closed (T1): at a part price of zero, one purchase can take a
+   processor's whole supply for a single fee.
+7. TapeOut's new factory and parts implementations were not source-verified on the explorer on
+   12 November. Their behaviour here comes from fork tests, not from reading their code.
+8. Measured on X Layer: one block a second; the EIP-2935 history serves 8,191 block hashes; running
+   a chip costs about 2,250 gas per gate plus about 30,000 per reused chip inside it.
+
+---
+
+## A) App-class risk profile
+
+In security terms Sillu is five systems that share one identity and one float:
+1. An autograder. It runs circuits strangers wrote and issues a public credential on the result.
+   The credential is the asset, worth something only if a pass means the chip is correct and the
+   wallet named really made it through Sillu.
+2. A paymaster. A relay and the Fab spend a shared float on designs users sign.
+3. A two-coin ledger. The Fab holds a BEM float, an OKB float and OKB income.
+4. A static web app that shows on-chain data, some written by strangers, beside a live wallet
+   session, including embedded wallets that can sign.
+5. A server that forwards learner input to a paid language model and shows its reply.
+
+The categories that usually hurt systems like these, each tied to a Sillu data flow.
+
+### Autograder
+- A1. Calling an address the caller chose. Revision 1 let a submitter name the processor. Closed by
+  design: no function takes a processor address, and the Fab only ever tapes out on the Sillu
+  processor (G2).
+- A2. Checking before the thing exists. Revision 1 let a submitter name a circuit id. Closed by
+  design: the Fab tapes the chip out and submits it in one transaction (G1).
+- A3. Weak or expiring randomness. Applies to the lessons too wide to test on every input. The
+  seed is the hash of a block after the submission. BLOCKHASH and the EIP-2935 history both run
+  out, the sequencer orders blocks, and a learner can watch a grading call in simulation. What
+  limits it: a zero hash never yields tests (G3), every attempt is a new paid chip (G11), and
+  anyone may send the grading call, so a learner cannot hold back a failing one.
+- A4. Gas griefing and unbounded work. Anyone can call grade with any gas limit. If a failing run
+  were recorded as a fail, a caller could starve a correct chip of gas and write "failed" on it.
+  Gate count alone understates cost: each reused chip adds a call (G4, G5).
+- A5. Parser mismatch. The same netlist is read by TapeOut, by the Fab (to count parts), by the
+  Grader (to check lineage), by the browser simulator and by the tutor. A reader that gets one
+  record length wrong loses its place and can miss a reuse that TapeOut still runs.
+- A6. Identity confusion. The maker is the caller on the paid path and the signer on the free
+  path, while TapeOut only knows the Fab as the address that taped out. If lineage, passes and the
+  credential read different identities, a chip can earn credit for the wrong wallet (G8, G9).
+- A7. Public answers. Every netlist can be read on chain, so a passing design can be copied. This
+  applies and cannot be closed. It is a named non-goal, with the copy marker as the honest answer
+  (G14).
+- A8. Removed with per-learner variants (it concerned their masks).
+- A23. Wrong test data. A lesson's stored expected outputs are the lesson. If they are wrong,
+  correct chips fail or wrong chips pass, and a lesson cannot be edited (L1).
+
+### Paymaster
+- A9. Sybil drain. Free tries are per wallet and wallets cost nothing. If the Fab took free
+  tape-outs from anyone, every off-chain limit would be skipped.
+- A10. Spending before checking. The Fab buys parts before the tape-out. A signed netlist far
+  larger than the lesson allows would buy parts for a chip that can never pass.
+- A11. Signature replay and scope: a wrong domain, a reused nonce, a malleable signature, or a
+  signed message that does not pin the netlist.
+- A12. Hot wallet drain. A relay that broadcasts without simulating pays gas for every revert.
+- A13. Spoofed rate-limit keys: an IP read from a client header, IPv6 users rotating inside a /64,
+  an identity read from the request body instead of a verified token and the signature.
+- A14. Reentrancy. Buying parts calls the Fab's ERC-1155 hook in the middle of the flow. Revision
+  1 also worried about learner code running during the chip's transfer and the credential's mint;
+  the design now moves the chip with a plain transfer and mints the credential without a hook, so
+  no learner code runs at all (S6).
+
+### Ledger
+- A15. Mixed accounting. Three ledgers in two coins sit in one contract. Plain OKB sent with no
+  ledger, a price that changes between quote and send, and income spent as float are the risks.
+- A24. Fees that move under us. The Fab pays whatever the parts contract asks. TapeOut's own code
+  fixes our processor's fees at creation, but that code is unpublished, so a ceiling stands
+  between a surprise and the float (M6).
+
+### Web app
+- A16. Stored script injection from chain data. Processor names and stories are free text anyone
+  can set. Lesson text, token metadata and the address in the verify page's URL are inputs too.
+  Script on our origin can drive the embedded wallet.
+- A17. Wallet origin binding. The embedded-wallet app id is public and its allowed origins decide
+  who can use it. Anyone can publish a site on a sibling tapekit.org subdomain.
+- A18. Code delivery. Our script reaches learners through the TapeKit gateway, the DeWEB container
+  (writable by whoever holds its owning circuit and by any operator whose time is not up), a web
+  host, and npm packages at build time.
+- A19. Clickjacking. DeWEB serves static files, frame rules may not be settable, and embedded
+  wallet prompts render inside the page.
+- A20. Lying reads. The verify page shows whatever one public RPC returns.
+
+### Tutor
+- A21. Open proxy. A hint endpoint that forwards client strings is a free model endpoint.
+- A22. Prompt injection and unsafe output. Netlist text is written by the learner and the reply
+  is shown in our page.
+
+### Categories that do not apply
+- SQL or shell injection: no database and no shell. The only store is a rate-limit cache reached
+  through its client with keys the server builds.
+- Classic SSRF: no server fetches a URL a user supplied.
+- Path traversal and uploads: no server filesystem, and only the operator writes DeWEB paths.
+- CSRF: applies only if the API trusts cookies. An access token in a header is not sent cross-site.
+- Front-running for profit: there is no market, and every field that matters in a free tape-out
+  is signed, so a copied call has the same result for the same learner.
+
+---
+
+## B) Threat model
+
+### Trust boundaries
+1. Browser to the relay's endpoints. Untrusted JSON and headers reach a server holding the relay
+   key, the model key and the cache token.
+2. Relay to the model provider and back.
+3. Any account to the Fab's paid tape-out and to the Grader's grade call.
+4. Learner signature to the Fab. A signed message becomes permission to spend the float.
+5. Relay key to the Fab. A hot key on a serverless host.
+6. Fab to Grader. The Fab vouches for who made a chip.
+7. Grader to TapeOut. The Grader runs chips strangers designed and reads back their size.
+8. Fab to TapeOut's parts and circuits contracts, and the treasury to TapeOut's factory. Third
+   party code; the factory can be upgraded by a 3-of-5 multisig and two implementations are
+   unpublished.
+9. Grader to Credential: the power to issue.
+10. Chain to browser through public RPC.
+11. Embedded-wallet provider to browser and server: identity claims and signing.
+12. Gateway, DeWEB container, web host and npm to the learner's browser: code delivery.
+13. Parked with seats.
+14. Operator key to the LessonBook and the Fab's settings.
+15. X Layer's sequencer to the Grader: block hashes used as seeds.
+
+### Attacker-controlled inputs
+Direct, on chain:
+- Paid tape-out: lesson id, netlist bytes, pin counts, the value sent, the caller.
+- Free tape-out: signature, netlist bytes, every field of the signed design, and the signing key.
+- grade: the submission id, the caller, the gas limit, the timing, including waiting until the
+  seed block has aged out.
+- Transfers of chips, and unsolicited OKB, tokens and NFTs sent to our contracts.
+
+Indirect, on chain:
+- What a submitted chip returns when run, and its reported size.
+- The chips a netlist reuses.
+- Block hashes, chosen by the sequencer.
+- A learner's set of passed chips, built from their own earlier work.
+- Answers from TapeOut's contracts, should those change.
+
+Off chain:
+- Every field and header of a relay request; identity tokens (genuine, but one person can hold
+  many accounts); RPC responses; the model's text; the verify page's URL; netlists pasted into the
+  editor; wallet metadata; npm packages.
+
+### Privileged position and assets
+- The relay's hot wallet: OKB for gas, and the right to start free tape-outs.
+- The Fab's floats and income.
+- Part income owed to the treasury.
+- Credential issuance, and the Fab's record of who made each chip.
+- Server secrets: relay key, model key, cache token.
+- The circuit that owns the DeWEB container, and any container operator key.
+- The embedded-wallet app: sign-in and wallets for every learner who uses it.
+- Server logs that put an IP, an identity and a wallet side by side.
+- The operator key: add and retire lessons, set prices and limits, withdraw.
+
+### Attacker goals
+1. A credential without the work: a chip named as someone else's, a copied design passed off as
+   original, a wrong chip that slips through sampled tests, a lineage reader that misses a reuse.
+2. Drain the float: many wallets on the free path, oversized netlists, replayed signatures, a fee
+   that jumps.
+3. Burn our running costs: requests that make the relay broadcast reverts, the hint endpoint used
+   as a free model.
+4. Take over learners' wallets or the site: chain text rendered as HTML, a sibling site using our
+   wallet app, a stolen container key, a poisoned package, a framed signing screen.
+5. Break other learners' progress: starve a grading call of gas so a correct chip is failed, buy
+   out the processor's part supply, let a seed age out.
+
+---
+
+## C) Defensive-programming standards (the definition of done)
+
+### Grader
+- G1. A chip's bytes are fixed on chain before any test input for it can be known: the Fab tapes
+  it out and submits it in the same transaction, and for sampled lessons the seed block comes
+  strictly after that transaction's block.
+- G2. Only chips taped out through the Fab, on the Sillu processor, are ever graded. submit takes
+  calls from the Fab alone, and no function anywhere takes a processor address. Test: submit from
+  any other caller reverts.
+- G3. Sampled tests come only from the real hash of a block after the submission. A zero or
+  unavailable hash never yields tests. A submission whose seed block has aged out of the 8,191
+  block history expires as not passed and is never re-armed.
+- G4. The result of grading depends only on the chip, the lesson and the seed, never on who calls
+  or how much gas they send. Each run of a chip gets a fixed gas allowance set by its lesson.
+  grade stops, without recording anything, when it cannot give that allowance in full, and a chip
+  that runs out inside its allowance fails. Test: grade a correct chip while lowering the gas
+  limit step by step; every call passes, makes partial progress or reverts, and none records a
+  fail.
+- G5. Everything grading does is bounded before the chip first runs: its pin counts equal the
+  lesson's; a stateless lesson requires no memory bits; its gates, memory bits, netlist length and
+  reused chips at every level are within the lesson's limits; the number of tests and beats is
+  fixed by the lesson. The count of reused chips comes from walking the netlist and adding the
+  stored counts of the chips it reuses, since gate count alone understates cost.
+- G6. A pass means that for every test the lesson prescribes and every beat, the chip's outputs
+  equal the lesson's stored expected outputs over exactly its output pins. A lesson that tests
+  fewer than all its rows publishes how many it runs and the chance that a chip wrong on a given
+  share of inputs still passes.
+- G7. Removed. It bounded per-learner masks, which no longer exist.
+- G8. Each chip has one maker: the caller on the paid path, the signer on the free path, written
+  by the Fab in the tape-out transaction and never changed. Lineage, pass records, events and the
+  credential all read that one value. Nobody else, the relay included, can name a maker. Test: the
+  relay cannot attribute a chip to an address that did not sign for it.
+- G9. A chip earns credit for its maker only, however often the chip itself changes hands later.
+- G10. Lineage: every reuse in a submitted netlist names the Sillu processor and a chip that has
+  already passed for the same maker. A netlist the reader cannot follow exactly to its last byte
+  is refused.
+- G11. Tries are finite and each one costs something: every try is a new chip, taped out and paid
+  for or drawn from a capped free allowance; a chip is graded at most once; a failed or expired
+  chip is never graded again.
+- G12. A chip is accepted for a lesson only if its maker has passed every lesson that one
+  requires.
+- G13. A lesson never changes after it is added: pins, limits, tests, expected outputs and
+  required lessons are fixed. Retiring a lesson stops new chips for it and changes nothing else.
+  Nothing in a lesson is an address the Grader calls; test data is read, never executed.
+- G14. The copy marker is truthful. The first chip submitted with a given netlist and pin counts
+  is recorded once as the first of its design, and every later identical chip points to it.
+- G15. A lesson's record moves only to a chip that passed that lesson with strictly fewer gates.
+  A tie leaves the earlier holder in place.
+- G16. Grading in pieces gives the same result as grading in one call. Progress only moves
+  forward, the order of tests is fixed by the seed, and anyone may send the next piece.
+
+### LessonBook
+- L1. A lesson goes live only with a reference chip that passes it under the real Grader, and the
+  check that this happened is a public test anyone can rerun. The contract itself cannot know a
+  truth table is the intended one; this is the operator's duty, stated in O2.
+
+### Credential
+- CR1. Only the Grader issues, and its address is fixed at deploy. At most one credential per
+  learner per lesson. Issuing runs no learner code. No path can move a credential.
+- CR2. Token metadata is valid for every token that can exist and holds only numbers, hex
+  addresses and operator text checked against a fixed character set when its lesson was added.
+- CR3. A pass record holds what a stranger needs to rerun it: lesson, chip, seed block, number of
+  tests, and the earlier chip of the same design if there is one.
+
+### Fab, free path
+- S1. The float pays only for a design the learner signed. The signature covers the lesson, the
+  hash of the netlist, the pin counts, a nonce and a deadline, under an EIP-712 domain that names
+  chain 196 and the Fab's address. Each signature spends once and fails after its deadline.
+  Malleable signatures are refused. The bytes taped out are the bytes hashed.
+- S2. A free tape-out happens only when the relay is the caller and only for a lesson marked
+  free, so the off-chain identity checks cannot be skipped. Free chips per day have a cap on
+  chain, so a stolen relay key or a swarm of wallets loses at most one day's cap.
+- S3. The Fab never pays for a chip that cannot be accepted. Before it buys anything: the lesson
+  exists and is not retired, the pin counts match, the netlist is within the lesson's length
+  limit, and the parts it will burn are within the lesson's limit.
+- S4. Parts bought equal parts burned. The Fab buys exactly the NAND and LATCH counts the tape-out
+  burns, pays the exact cost read from the processor in the same call, leaves no allowance behind,
+  and holds zero parts afterwards. A count that disagrees with TapeOut's own makes the call revert.
+- S5. The chip recorded is the one the tape-out returned in the same call, and it is in its
+  maker's wallet when the transaction ends. Otherwise nothing happens.
+- S6. Nothing that runs during a parts purchase can change nonces, allowances or ledgers, or read
+  stale values of them. The Fab accepts parts only from the Sillu parts contract, in a purchase it
+  started itself. No learner code runs anywhere in a tape-out.
+- S7. Each learner gets a fixed number of free tries per free lesson. No allowance is unlimited.
+
+### Fab, paid path
+- P1. A paid tape-out takes exactly the lesson's current price in OKB. Any other amount reverts,
+  so a price change between quote and send costs the learner nothing.
+- P2. Of each price paid, exactly TapeOut's tape-out fee leaves for TapeOut and the rest is
+  credited to income. A chip's BEM cost is always paid from the BEM float.
+- P3. If a float cannot cover a chip, the tape-out reverts before anything is spent or charged.
+
+### Money
+- M1. The Fab keeps three ledgers that never mix: OKB income, OKB float, and BEM float, which is
+  its whole BEM balance. OKB income plus OKB float never exceeds the OKB it holds. Plain OKB
+  transfers are refused; OKB that arrives without a call can only be moved into the float.
+- M2. The operator can withdraw income and float to the one payout address fixed at deploy, and
+  nowhere else. No setting lets the operator touch a maker, a result or a lesson.
+- M3. Parked with seats (the price a seat buyer agreed to).
+- M4. Parked with seats (a seat is spent only with the institution's authority).
+- M5. The key for the address that receives the processor's part income is on no server. Upheld
+  by SilluTreasury: the creator is a contract with no owner that can pay only one address.
+- M6. The Fab pays TapeOut's fees as read from the processor at the moment of the call, and
+  refuses a chip whose BEM cost is above a ceiling the operator set.
+- T1. Nobody can make the Sillu processor unable to mint parts for less BEM than exists. Upheld
+  by a part price of at least one base unit against a supply of 10^24. The attack on a zero-price
+  processor is carried out in the tests, as is the check that ours cannot be bought out.
+
+### Relay and API
+- R1. The relay takes the learner to be the address recovered from the signature, under the
+  domain read from the Fab, never a field of the request. Rate limits key on that address, on the
+  identity from a verified access token, and on the client address the platform sets, with IPv6
+  grouped by /64.
+- R2. An identity can ask for a free tape-out only for a wallet linked to it.
+- R3. The relay never broadcasts a transaction that fails simulation at the latest block.
+- R4. A stolen relay key can spend its own gas and at most one day's free cap. It cannot name a
+  maker, pass a chip, move a ledger or change a setting. Its balance is kept to a few days of gas.
+- R5. When the cache, identity verification or the RPC is unavailable, the API refuses. Every
+  request has a size cap, a schema with integer types and ranges, and a timeout.
+- R6. The relay never needs to call grade: the free lessons are small enough to be graded inside
+  their tape-out. Grading a paid lesson is sent from the learner's own wallet, or by anyone.
+- R7. Server secrets exist only in production server settings. They never reach a public
+  variable, the client bundle, a log line or an error sent to a client. Error text from providers
+  and the RPC is never passed through.
+
+### Tutor
+- H1. The model sees only a prompt the server built from parsed values: lesson text from our own
+  list, the netlist rewritten from parsed records within the lesson's size limit, and inputs and
+  outputs as bit strings the server computed. No free text from the client reaches it.
+- H2. Spend is bounded: limits per identity and per day, a fixed cap on output, a timeout and a
+  monthly cap with the provider. On any error the learner gets no hint.
+- H3. The hint reaches the page as plain text with a length cap: no HTML, links or images.
+
+### Web app
+- W1. No string from the chain, a URL, a wallet, an RPC, a file or the model is ever treated as
+  HTML, as script or as a link to follow. Addresses are parsed by a library and shown checksummed.
+- W2. The embedded-wallet and wallet-connection services accept only Sillu's exact origins. Never
+  a wildcard over a shared parent domain.
+- W3. Every signature and transaction request shows the learner what it does before signing.
+  Signing without a confirmation screen is off.
+- W4. Signing screens refuse to work inside a frame on another origin.
+- W5. The circuit that owns the DeWEB container is held by a key that is on no server and is not
+  the relay's. Any container operator expires when the upload ends.
+- W6. Scripts load only from our own origin. The page connects only to our API, the listed RPC
+  endpoints and the wallet services.
+- W7. The verify page says only what the chain proves: this wallet taped out this chip through
+  Sillu, the chip passed this lesson on these tests, and whether an earlier chip has the same
+  design. It never says "designed by". It reads from two independent RPC endpoints and shows a
+  disagreement as an error.
+- W8. Circuit ids taken from receipts come only from logs emitted by the Sillu processor and Fab.
+- W9. Any "not us" number a page shows (learners, chips, makers) leaves out every wallet on the
+  team's own list, and that list is published.
+
+### Operator
+- O1. How the contracts point at each other is fixed at deploy. No key can redirect issuance,
+  attribution or a ledger.
+- O2. The docs list every operator power and what it can break: adding a lesson with wrong tests,
+  retiring a lesson others build on, prices, the free list, the daily cap, the relay, pausing, and
+  withdrawing the floats.
+
+### General standards
+
+1. Primitives over lists. Each check says what it covers and what it does not.
+   - Signatures: OpenZeppelin's EIP712 and ECDSA on chain, a standard typed-data recovery off
+     chain. Covers malleability and the zero address. Does not cover contract wallets.
+   - Non-transferable credential: one override of the token's update step that reverts unless it
+     is a mint. Covers every transfer entry point, including any a library update adds.
+   - Token moves: SafeERC20, exact allowances, reset to zero. One reentrancy guard across every
+     state-changing entry point of the Fab and the Grader.
+   - Small lessons: test every input, never a hand-picked list.
+   - Text in pages: text nodes only, a rule a grep can check.
+   - Rate limits: an atomic sliding window. Covers concurrent requests, not large address pools.
+2. Normalize before you compare.
+   - One maker identity everywhere (G8, R1).
+   - One netlist byte array from the request, to the hash, to the tape-out. The contract hashes
+     its own calldata.
+   - One netlist reader, with TapeOut's record lengths (NAND 7 bytes, LATCH 4, REF 31 plus 3 per
+     input), shared by the Fab and the Grader. A cross-check test runs real mainnet netlists
+     through it and requires the same counts TapeOut reports.
+   - Two different gate numbers with different names in code: parts burned (the chip's own
+     records) and gates (counted through reuse).
+   - Outputs are compared over exactly the lesson's output pins, with unused high bits ignored on
+     both sides by the same function.
+   - Circuit ids are 64-bit inside a reuse record and 256-bit elsewhere, widened before comparing.
+3. Validate outputs like inputs.
+   - Token metadata is read by wallets and explorers (CR2). Events are read by pages and
+     indexers and always name the real maker. Pass records are read by strangers (CR3, W7). The
+     hint is read by a browser (H3). API responses carry a transaction hash or a fixed error code.
+   - Logs never hold access tokens or keys. Addresses and IPs are kept for a stated number of days.
+4. Fail closed.
+   - Refuse on: a zero block hash, an unreadable netlist, a pin mismatch, an unknown or retired
+     lesson, a used nonce, a passed deadline, a float that cannot cover the chip, a fee above the
+     ceiling, a parts count that disagrees with TapeOut's.
+   - Limits apply to netlist bytes, reused chips, memory bits, tests, beats, request size and
+     model output, and every outside call has a timeout.
+   - Safe defaults at launch: a small daily free cap, a small hot-wallet balance, confirmation
+     screens on, plain transfers refused.
+5. Non-goals: what Sillu does not defend against.
+   - Authorship. Sillu proves a wallet taped out a chip that passed. It does not prove who drew
+     it. Netlists are public and can be copied; the copy marker shows a copy for what it is and
+     does not stop one. A design changed by one gate is a new design to the marker.
+   - Full correctness on wide lessons. Sampled tests prove the published number of tests and
+     nothing more.
+   - Trusted parties: X Layer's sequencer; TapeOut's multisig, its frozen processor code and its
+     two unpublished implementations; the BEM token's owner; the embedded-wallet provider; the
+     gateway that serves our code; the web host, the cache and the model provider; public RPC
+     for reads (W7 narrows this).
+   - Sybil resistance beyond a verified sign-in plus caps. Abuse is limited, not prevented.
+   - Privacy. Progress, chips and payments on chain are public. Server logs link an IP and a
+     wallet for as long as they are kept.
+   - A float that runs dry or loses value: lessons stop until it is topped up, and nothing is
+     lost. Watching it is an operating duty, not something the contracts do.
+   - Credential revocation, refunds, and seats.
+   - The operator acting within the powers O2 lists.
+   - A learner's own wallet being compromised, or phishing on other origins.
+   - Relay censorship. The relay may refuse a request; the paid path stays open to anyone.
+
+## Open checks
+
+- Whether the TapeKit gateway lets a site set a content security policy or frame rules, and
+  whether tapekit.org is on the Public Suffix List.
+- The embedded-wallet provider's default for signing without a confirmation screen.
+- X Layer's L1 data fee per transaction, to be read from the first live receipts.
+- Whether TapeOut publishes the source of its new factory and parts implementations; checked at
+  every weekly scan.
+- A second pair of eyes on this revision: it was written by the same hand that wrote the design,
+  and the review before the backend is called done is asked to attack it.
