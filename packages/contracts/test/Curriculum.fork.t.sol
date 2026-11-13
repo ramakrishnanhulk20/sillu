@@ -4,8 +4,8 @@ pragma solidity 0.8.38;
 
 import {Vm, console} from "forge-std/Test.sol";
 import {SilluFixture} from "./SilluFixture.sol";
-import {Netlist} from "./lib/Netlist.sol";
-import {Chips} from "./lib/Chips.sol";
+import {Netlist} from "../script/course/Netlist.sol";
+import {Chips} from "../script/course/Chips.sol";
 import {SilluTreasury} from "../src/SilluTreasury.sol";
 import {ICircuits, ITransistors} from "../src/interfaces/ITapeOut.sol";
 
