@@ -243,12 +243,13 @@ contract SilluTreasuryForkTest is SilluFixture {
     function testFuzz_NativeCoinIsRefused(address sender, uint96 amount) public {
         assumeNotForgeAddress(sender);
         vm.deal(sender, amount);
+        uint256 held = address(treasury).balance;
 
         vm.prank(sender);
         (bool ok,) = address(treasury).call{value: amount}("");
 
         assertFalse(ok, "native coin accepted");
-        assertEq(address(treasury).balance, 0, "treasury holds no native coin");
+        assertEq(address(treasury).balance, held, "a refused send moved the treasury's balance");
     }
 
     function testFuzz_WithdrawIncome_ForwardsPriceTimesPartsSold(uint256 amount) public {
