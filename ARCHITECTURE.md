@@ -6,9 +6,9 @@ and recorded against the wallet that made it.
 
 Status on 13 November 2026: `SilluTreasury` is live on X Layer mainnet. It created the Sillu
 processor, the first chip was taped out on it, and a contract ran that chip in one transaction
-(addresses below). The reference chips for all 16 lessons are built and measured on a fork of
-mainnet. `LessonBook`, `Fab`, `Grader` and `Credential` are the design below; their code is written
-against it next and none of them is deployed yet.
+(addresses below). `LessonBook`, `Fab`, `Grader` and `Credential` are written and tested on a fork
+of X Layer mainnet, where the reference chips of all 16 lessons pass through them end to end. They
+are not deployed yet, and the relay server is not built yet.
 
 ## 0. Live on X Layer mainnet (chain id 196)
 
@@ -69,16 +69,18 @@ flowchart LR
 |---|---|---|---|
 | `SilluTreasury` | Created the Sillu processor and is its creator for good. Forwards the processor's part income to one fixed payout address. | Passes BEM through | Nobody. No owner, no admin. |
 | `LessonBook` | The list of lessons: pin counts, limits, and the tests a chip must pass, stored on chain. | No | The operator can add a lesson and retire one. A lesson can never be edited. |
-| `Fab` | The only door to a Sillu chip. Buys the parts, tapes out, records who made the chip, hands it over, and sends it to the Grader. Pays TapeOut's fees from a float. | BEM float, OKB float, OKB income | The operator sets lesson prices, which lessons are free, the daily free cap and the relay address, can pause it, and can withdraw income and float. It cannot change who made a chip. |
-| `Grader` | Runs a chip against its lesson's tests on chain and records the result. Keeps the smallest passing chip per lesson. | No | Nobody. A result, once written, stays. |
+| `Fab` | The only door to a Sillu chip. Buys the parts, tapes out, records who made the chip, hands it over, and sends it to the Grader. Pays TapeOut's fees from a float. | BEM float, OKB float, OKB income | The operator sets lesson prices, which lessons are free, the daily free cap, the relay address and a ceiling on one chip's BEM cost, can pause it, and can withdraw income and float. It cannot change who made a chip. |
+| `Grader` | Runs a chip against its lesson's tests on chain and records the result. Marks the first chip of each design. Keeps the smallest passing chip per lesson. | No | Nobody. A result, once written, stays. |
 | `Credential` | One non-transferable token per learner per lesson passed. | No | Nobody. Only the Grader can issue, and nothing can revoke. |
 
-None of the five is upgradeable. Their addresses are fixed into each other at deploy. A change of
-rules means new contracts beside the old ones, whose records stay valid.
+None of the five is upgradeable. Their addresses are fixed into each other at deploy: the Grader's
+constructor checks that the Credential names it, the Fab's checks that the Grader names it, and a
+deployment where they do not cannot exist. A change of rules means new contracts beside the old
+ones, whose records stay valid.
 
 The relay server exists only for the free lessons. It checks who is asking, then submits the
 learner's signed design and pays the gas. It holds no power over results: it cannot name a chip's
-author, pass a chip, or move the float. The paid path does not touch it.
+maker, pass a chip, or move the float. The paid path does not touch it.
 
 ## 2. One lesson, end to end
 
@@ -93,33 +95,35 @@ sequenceDiagram
     participant G as Grader
     participant C as Credential
     L->>L: wire one NAND into a NOT gate, simulate it
-    L->>L: sign the design (lesson, netlist hash, pins, nonce, deadline)
+    L->>L: sign the design (learner, lesson, netlist hash, pins, nonce, deadline)
     L->>R: signed design + netlist
     R->>R: check identity and rate limits, simulate the call
     R->>F: tapeOutSponsored(design, signature, netlist)
-    F->>F: check signature, lesson, free allowance, daily cap
+    F->>F: check signature, lesson, free tries, daily cap
     F->>T: mint parts (BEM from the float)
     F->>T: tapeout (0.0013 OKB from the float)
     T-->>F: circuit id, chip minted to the Fab
     F->>F: record the learner as the chip's maker
     F->>T: transfer the chip to the learner
-    F->>G: submit(circuit id, lesson, learner, netlist)
+    F->>G: submit(circuit id, netlist)
+    G->>F: who made this chip, for which lesson?
     G->>T: eval on every input of the lesson
     G->>C: issue(learner, lesson, circuit id)
     C-->>L: credential, readable by anyone
 ```
 
-Lessons small enough to test on every input are checked inside the same transaction as the tape-out,
-so the learner sees the result at once. Wider lessons (the 4-bit adder, the ALU, the computer) are
-checked in one or more later transactions that anyone may send, on inputs chosen by a block that did
-not exist when the chip was taped out.
+Lessons small enough to test on every stored run are checked inside the same transaction as the
+tape-out, so the learner sees the result at once. Wider lessons (the 4-bit adder, the ALU, the
+computer) are checked in one or more later calls that anyone may send, on runs picked by the hash
+of a block that did not exist when the chip was taped out.
 
 ## 3. What depends on what
 
 ```mermaid
 flowchart TD
     cred[Credential] --> grader[Grader]
-    grader --> book[LessonBook]
+    cred --> book[LessonBook]
+    grader --> book
     grader --> fab[Fab]
     grader --> circuits[TapeOut circuits]
     fab --> book
@@ -137,16 +141,16 @@ that name each other, so neither can be swapped out from under the other.
 
 ## 4. TapeOut, as Sillu uses it
 
-Everything here was read from TapeOut's contracts or measured on a fork of X Layer on 12 Nov 2026.
-TapeOut's factory and its BEM-priced parts contract are not source-verified on the explorer, so
-their behaviour is pinned by `test/TapeOutUpstream.fork.t.sol`, which fails first if they change.
+Everything here was read from TapeOut's contracts or measured on a fork of X Layer on 12 and 13 Nov
+2026. TapeOut's factory and its BEM-priced parts contract are not source-verified on the explorer,
+so their behaviour is pinned by `test/TapeOutUpstream.fork.t.sol`, which fails first if they change.
 
 | Call | What it does for Sillu | Cost |
 |---|---|---|
 | `factory.createCPU(name, symbol, story, supply, mintPrice)` | Creates the Sillu processor, once, through `SilluTreasury` | 0.1 BEM |
 | `parts.mint(id, amount)` | Buys NAND (id 0) or LATCH (id 1) parts for one chip | part price x amount + 0.01 BEM per purchase |
 | `circuits.tapeout(netlist, nIn, nOut)` | Burns the parts, stores the netlist for good, mints the chip | 0.0013 OKB |
-| `circuits.eval(id, inputs)` / `step(id, state, inputs)` | Runs a chip. Free as a read; from a contract about 2,250 gas per gate plus about 30,000 per reused chip inside | gas only |
+| `circuits.eval(id, inputs)` / `step(id, state, inputs)` | Runs a chip. Free as a read; from a contract about 2,350 gas per gate plus about 43,000 per reused chip inside on a first run | gas only |
 | `circuits.netlist(id)` / `circuitInfo(id)` | The chip's wiring and size, for the verify page and the Grader | free |
 
 Factory `0x1f09DAeFA827f02CBb40967cc91b259763760761`, BEM `0x60e62Efa9405d6873C5deaBD4E6CC91c25363952`.
@@ -155,12 +159,17 @@ not zero because, on TapeOut, one purchase of any size carries one flat fee and 
 ever minted never goes down: at a price of zero a stranger could take the whole supply for one fee
 and no lesson could run again.
 
+Sillu reads netlists with one small library, `NetlistReader`, shared by the Fab (to count the parts
+a chip burns) and the Grader (to find the chips it reuses). Its record lengths are TapeOut's. A test
+runs it over chips strangers taped out on live processors and requires the sizes TapeOut itself
+stored: 90 chips, 32 of them reusing another chip, on 13 Nov 2026.
+
 ## 5. Interfaces
 
-Planned signatures. `SilluTreasury` is final; the others can still move until they are deployed, and
-this file moves with them.
+`SilluTreasury` is live and final. The other four are the code in `packages/contracts/src`; they can
+still move until they are deployed, and this file moves with them.
 
-### SilluTreasury (written, tested)
+### SilluTreasury (live)
 
 ```solidity
 constructor(ICircuitFactory factory, address payout, string name, string symbol, string story, uint256 supply, uint256 mintPrice)
@@ -177,79 +186,120 @@ function circuits() external view returns (ICircuits)
 struct Lesson {
     uint32 nIn;             // input pins
     uint32 nOut;            // output pins
-    bool stateful;          // false: a truth table. true: recorded runs over several beats
-    uint32 tests;           // rows or runs checked per grading; 0 means every one
-    uint32 fixedTests;      // how many of those are the lesson's chosen cases, run first
-    uint32 beats;           // beats per run (stateful lessons)
+    bool stateful;          // false: no memory, each run is one row. true: stepped through each run
+    uint32 runs;            // runs stored in the test data
+    uint32 tests;           // runs checked per grading; 0 means every run, inside the tape-out
+    uint32 fixedTests;      // how many of those are the lesson's chosen cases, checked first
+    uint32 beats;           // rows per run
     uint32 maxParts;        // most NAND + LATCH parts the chip itself may burn
-    uint32 maxGates;        // most gates, counted through reuse
+    uint32 maxGates;        // most gates, counted through reuse (a memory bit is a gate)
     uint32 maxReuses;       // most reused chips inside, at every level
     uint32 maxNetlistBytes; // longest netlist accepted
-    uint32 gasPerTest;      // gas the chip is given for one run, the same whoever calls
-    address testData;       // the expected outputs, stored on chain
+    uint32 gasPerBeat;      // gas the chip is given for one beat, the same whoever calls
     bool retired;
 }
-function addLesson(Lesson calldata lesson, bytes calldata testData, uint256[] calldata requires) external returns (uint256 lessonId) // operator
-function retire(uint256 lessonId) external                                                                                          // operator
+function addLesson(string name, Lesson spec, bytes tests, uint256[] required) external returns (uint256 lessonId) // operator
+function retire(uint256 lessonId) external                                                                       // operator
+function lessonCount() external view returns (uint256)     // lesson ids run from 1
+function lessonExists(uint256 lessonId) external view returns (bool)
 function lesson(uint256 lessonId) external view returns (Lesson memory)
+function nameOf(uint256 lessonId) external view returns (string memory)
 function requiredLessons(uint256 lessonId) external view returns (uint256[] memory)
-function expected(uint256 lessonId, uint256 test, uint256 beat) external view returns (bytes memory inputs, bytes memory outputs)
-function lessonCount() external view returns (uint256)
+function rowsOf(uint256 lessonId) external view returns (bytes memory)   // the whole test table
+function expected(uint256 lessonId, uint256 run, uint256 beat) external view returns (bytes memory inputs, bytes memory outputs)
 ```
+
+Test data is a table of rows. A row is the input bits, least significant bit first in
+`ceil(nIn / 8)` bytes, then the expected output bits packed the same way. A run is `beats` rows in
+order. A lesson's name may hold only letters, digits, spaces and hyphens, because it is printed
+into token metadata as it stands.
 
 ### Fab
 
 ```solidity
-struct Design { uint256 lessonId; bytes32 netlistHash; uint32 nIn; uint32 nOut; uint256 nonce; uint256 deadline; }
+struct Design { address learner; uint256 lessonId; bytes32 netlistHash; uint32 nIn; uint32 nOut; uint256 nonce; uint256 deadline; }
 
-function tapeOut(uint256 lessonId, bytes calldata netlist, uint32 nIn, uint32 nOut) external payable returns (uint256 circuitId)
-function tapeOutSponsored(Design calldata design, bytes calldata signature, bytes calldata netlist) external returns (uint256 circuitId) // relay only
+function tapeOut(uint256 lessonId, bytes netlist, uint32 nIn, uint32 nOut) external payable returns (uint256 circuitId)
+function tapeOutSponsored(Design design, bytes signature, bytes netlist) external returns (uint256 circuitId) // relay only
+function designDigest(Design design) external view returns (bytes32)      // what the learner signs (EIP-712, "Sillu Fab", version 1)
+function chipOf(uint256 circuitId) external view returns (address maker, uint256 lessonId)
 function makerOf(uint256 circuitId) external view returns (address)
 function lessonOf(uint256 circuitId) external view returns (uint256)
-function priceOf(uint256 lessonId) external view returns (uint256)          // OKB, what a learner pays
+function priceOf(uint256 lessonId) external view returns (uint256)        // OKB, what a learner pays; 0 = not for sale
 function isFree(uint256 lessonId) external view returns (bool)
+function freeTriesPerLesson() external view returns (uint256)             // fixed at deploy
 function freeTriesLeft(address learner, uint256 lessonId) external view returns (uint256)
 function nonceUsed(address learner, uint256 nonce) external view returns (bool)
+function okbIncome() / okbFloat() / maxBemPerChip() / relay() / dailyFreeCap() / freeChipsToday() external view
 
-function fundOkbFloat() external payable                                    // anyone
-function setPrice(uint256 lessonId, uint256 price) external                 // operator
-function setFree(uint256 lessonId, bool free) external                      // operator
-function setDailyFreeCap(uint256 chips) external                            // operator
-function setRelay(address relay) external                                   // operator
-function pause() external / function unpause() external                     // operator
-function withdrawIncome(uint256 amount) external                            // operator, to payout
-function withdrawFloat(uint256 okb, uint256 bem) external                   // operator, to payout
+function fundOkbFloat() external payable                                  // anyone
+function creditStrayOkb() external                                        // anyone; forced OKB joins the float
+function rescue(IERC20 token) external                                    // anyone; any token but BEM goes to payout
+function setPrice(uint256 lessonId, uint256 price) external               // operator
+function setFree(uint256 lessonId, bool free) external                    // operator
+function setDailyFreeCap(uint64 chips) external                           // operator
+function setRelay(address relay) external                                 // operator
+function setMaxBemPerChip(uint256 amount) external                        // operator
+function pause() external / function unpause() external                   // operator
+function withdrawIncome(uint256 amount) external                          // operator, to payout
+function withdrawFloat(uint256 okb, uint256 bem) external                 // operator, to payout
 
 event ChipTapedOut(address indexed maker, uint256 indexed lessonId, uint256 indexed circuitId, bool sponsored, uint256 nandParts, uint256 latchParts);
 ```
 
+A fresh Fab spends nothing: no relay, a daily free cap of zero, a BEM ceiling of zero and no prices,
+until the operator sets them.
+
 ### Grader
 
+A chip is known to the Grader by its circuit id on the Sillu processor. There is no separate
+submission number.
+
 ```solidity
-function submit(uint256 circuitId, uint256 lessonId, address learner, bytes calldata netlist) external returns (uint256 submissionId) // Fab only
-function grade(uint256 submissionId) external returns (Status)   // anyone; runs as many tests as fit, picks up where it stopped
-function statusOf(uint256 submissionId) external view returns (Status status, uint32 testsDone, uint32 testsTotal)
-function passedBy(uint256 circuitId) external view returns (address learner)      // zero if the chip has not passed
+function submit(uint256 circuitId, bytes netlist) external returns (Status)        // Fab only
+function grade(uint256 circuitId) external returns (Status)   // anyone; runs as many tests as the gas allows, stores its place
+function gasToFinish(uint256 circuitId) external view returns (uint256)             // upper bound for one call to finish
+function statusOf(uint256 circuitId) external view returns (Status status, uint32 testsDone, uint32 testsTotal)
+function chip(uint256 circuitId) external view returns (Chip memory)
+function passedBy(uint256 circuitId) external view returns (address learner)        // zero if the chip has not passed
 function passOf(address learner, uint256 lessonId) external view returns (uint256 circuitId)
-function firstOfDesign(bytes32 designHash) external view returns (uint256 circuitId)
-function sameDesignAs(uint256 circuitId) external view returns (uint256 earlierCircuitId) // zero if it is the first of its design
-function recordOf(uint256 lessonId) external view returns (uint256 circuitId, address holder, uint32 gates)
 function passesOf(address learner) external view returns (Pass[] memory)
+function designOf(uint256 circuitId) external view returns (bytes32)
+function firstOfDesign(bytes32 design) external view returns (uint256 circuitId)
+function sameDesignAs(uint256 circuitId) external view returns (uint256 earlierCircuitId) // zero if it is the first of its design
+function recordOf(uint256 lessonId) external view returns (Record memory)
 
 enum Status { None, Waiting, Running, Passed, Failed, Expired }
+struct Chip { address learner; uint256 lessonId; Status status; uint64 seedBlock; uint32 testsDone; uint32 testsTotal; uint32 beatsDone; uint32 gates; uint32 reuses; }
 struct Pass { uint256 lessonId; uint256 circuitId; uint64 seedBlock; uint32 testsRun; uint32 gates; uint256 sameDesignAs; }
+struct Record { uint256 circuitId; address holder; uint32 gates; }
 
-event Submitted(uint256 indexed submissionId, address indexed learner, uint256 indexed lessonId, uint256 circuitId);
-event Graded(uint256 indexed submissionId, address indexed learner, uint256 indexed lessonId, bool passed, uint32 testsRun);
+event Submitted(uint256 indexed circuitId, address indexed learner, uint256 indexed lessonId, uint256 sameDesignAs);
+event Graded(uint256 indexed circuitId, address indexed learner, uint256 indexed lessonId, Status status, uint32 testsRun, uint32 failedRun, uint32 failedBeat);
+event GradingPaused(uint256 indexed circuitId, uint32 testsDone, uint32 beatsDone);
 event RecordSet(uint256 indexed lessonId, uint256 indexed circuitId, address indexed holder, uint32 gates);
 ```
+
+How the tests of a sampled lesson are picked, so that anyone can work out which runs a chip was
+checked on:
+
+```
+seed      = keccak256(abi.encode(blockhash(seedBlock), circuitId))
+test k    = run k                                              for k below fixedTests
+test k    = run fixedTests + uint256(keccak256(abi.encode(seed, k))) % (runs - fixedTests)   otherwise
+```
+
+`seedBlock` is the block after the tape-out. Its hash is read with `BLOCKHASH` for 256 blocks and
+from X Layer's block-hash history (EIP-2935) up to 8,191 blocks. After that the chip expires.
 
 ### Credential
 
 ```solidity
 function issue(address learner, uint256 lessonId, uint256 circuitId) external returns (uint256 tokenId) // Grader only
 function tokenOf(address learner, uint256 lessonId) external view returns (uint256 tokenId)
-function tokenURI(uint256 tokenId) external view returns (string memory) // built on chain
+function passOf(uint256 tokenId) external view returns (Pass memory)     // lesson and chip
+function locked(uint256 tokenId) external view returns (bool)            // ERC-5192: always true
+function tokenURI(uint256 tokenId) external view returns (string memory) // JSON and SVG built on chain
 ```
 
 ## 6. What the app reads and writes
@@ -258,10 +308,14 @@ function tokenURI(uint256 tokenId) external view returns (string memory) // buil
 |---|---|---|
 | Landing | `Grader` events for chips passed and distinct makers, minus the team's own wallets; `recordOf` per lesson | none |
 | Lesson | `LessonBook.lesson`, `expected` (to simulate the same tests in the browser), `Fab.priceOf`, `isFree`, `freeTriesLeft` | free: an EIP-712 `Design` signature, sent to the relay. Paid: `Fab.tapeOut` with the price in OKB |
-| Result | `Grader.statusOf`; for wide lessons the app or the relay calls `grade` until it finishes | `Grader.grade` (anyone) |
+| Result | `Grader.statusOf`; for a sampled lesson the app calls `grade` with the gas from `gasToFinish`, again if it stopped early | `Grader.grade` (anyone) |
 | My chips | `Grader.passesOf`, `circuits.netlist`, `circuits.circuitInfo` | none |
 | Verify (no wallet) | `Grader.passesOf(address)`, `sameDesignAs`, then `circuits.eval` or `step` to run the chip live, from two independent RPC endpoints | none |
 | Records | `Grader.recordOf` for every lesson | none |
+
+The app must send `grade` and `tapeOut` with a gas limit it sets itself. A wallet's own estimate
+finds the least gas at which a call does not revert, and `grade` does not revert when it only gets
+part of the way.
 
 ## 7. Money
 
@@ -275,6 +329,7 @@ function tokenURI(uint256 tokenId) external view returns (string memory) // buil
 
 The Fab keeps three ledgers that never mix: OKB income, OKB float, and BEM float (its whole BEM
 balance). A learner on the paid path holds only OKB. A learner on the free path holds nothing.
+Income and float can leave only to one payout address fixed at deploy.
 
 Measured cost of a chip in TapeOut's fees, whatever its size: 0.01 BEM + 0.0013 OKB when it burns
 one kind of part, 0.02 BEM + 0.0013 OKB when it burns both, 0.0013 OKB when it only reuses other
@@ -283,29 +338,74 @@ chips. The 16-lesson course is 0.18 BEM + 0.0208 OKB.
 ## 8. What Sillu proves, and what it does not
 
 A credential says: this wallet taped out this chip through the Fab, and the chip passed this
-lesson's tests on these inputs at this block. Anyone can run the chip again for free and get the
+lesson's tests on these runs at this block. Anyone can run the chip again for free and get the
 same answers.
 
 It does not say who drew the design. Every netlist on TapeOut is public, so a design can be copied.
 Sillu does not hide that: the Grader records the first chip of each distinct design, and a later
-identical one is shown as "same design as" the earlier chip. A copy does not inherit the original's
-history.
+identical one is shown as "same design as" the earlier chip, in its pass record and in its token's
+metadata. Two makers who wire the same thing from their own reused chips are seen as one design,
+because a reused chip is compared by its own design and not by its id. A design changed by one gate
+is a new design. A copy still passes and still earns a credential; it never holds a lesson's record.
 
-For wide lessons the tests are a sample, and each lesson states how many it runs. The full list of
-limits is in [docs/security/threat-model.md](docs/security/threat-model.md).
+For wide lessons the tests are a sample, and section 9 states for each one how many it runs and what
+that catches. The full list of limits is in
+[docs/security/threat-model.md](docs/security/threat-model.md), which also maps every rule to the
+function that enforces it and the test that shows it.
 
-## 9. Measured numbers
+## 9. The course, measured
 
-From `test/Curriculum.fork.t.sol` and `test/Measure.fork.t.sol` on a fork of X Layer, 12 Nov 2026.
+From `test/Course.fork.t.sol` on a fork of X Layer, 13 Nov 2026, with the reference chips going
+through the real Fab and Grader. Gas is counted inside the call; a real transaction adds its base
+cost and calldata.
+
+| # | Lesson | Pins in/out | Tests | Limits: parts / gates / reuses | Tape-out gas | Grading gas |
+|---|---|---|---|---|---|---|
+| 1 | NOT gate | 1 / 1 | all 2 inputs | 8 / 8 / 0 | 999,021 | in the tape-out |
+| 2 | AND gate | 2 / 1 | all 4 | 8 / 8 / 0 | 859,065 | in the tape-out |
+| 3 | OR gate | 2 / 1 | all 4 | 8 / 8 / 0 | 872,118 | in the tape-out |
+| 4 | XOR gate | 2 / 1 | all 4 | 12 / 12 / 0 | 884,390 | in the tape-out |
+| 5 | Multiplexer | 3 / 1 | all 8 | 12 / 12 / 0 | 974,793 | in the tape-out |
+| 6 | Half adder | 2 / 2 | all 4 | 16 / 16 / 0 | 899,111 | in the tape-out |
+| 7 | Full adder | 3 / 2 | all 8 | 24 / 24 / 0 | 1,086,785 | in the tape-out |
+| 8 | 4-bit adder | 9 / 5 | 24 of 512: 8 chosen, 16 by block hash | 96 / 96 / 8 | 708,189 | 6,271,035 |
+| 9 | Incrementer | 4 / 4 | all 16 | 32 / 32 / 0 | 1,620,342 | in the tape-out |
+| 10 | Zero detector | 4 / 1 | all 16 | 24 / 24 / 0 | 1,397,295 | in the tape-out |
+| 11 | Instruction decoder | 3 / 6 | all 8 | 48 / 48 / 0 | 1,400,580 | in the tape-out |
+| 12 | Memory bit | 2 / 1 | one run of 12 beats | 16 / 16 / 0 | 1,217,410 | in the tape-out |
+| 13 | 4-bit register | 5 / 4 | one run of 16 beats | 32 / 64 / 8 | 4,125,858 | in the tape-out |
+| 14 | 4-bit counter | 1 / 4 | one run of 20 beats | 48 / 64 / 4 | 3,241,180 | in the tape-out |
+| 15 | ALU | 12 / 5 | 24 of 2,048: 8 chosen, 16 by block hash | 128 / 192 / 12 | 793,779 | 10,331,587 |
+| 16 | Sillu-4 computer | 7 / 9 | 3 programs of 16 instructions: 2 chosen, 1 of 30 by block hash | 96 / 352 / 20 | 871,428 | 35,290,963 |
+
+The whole course is about 74M gas, 0.0015 OKB at X Layer's 0.02 gwei. Each lesson requires the one
+before it.
+
+What the sampled lessons catch. In lessons 8 and 15 a chip that is right on the eight chosen cases
+and wrong on a share p of the other inputs passes with chance (1 - p)^16: 18 percent at p = 0.10,
+1 percent at p = 0.25, and 97 percent for a chip wrong on a single input. A test builds an adder
+wrong on one input in eight and checks, over 40 block hashes, that it fails exactly when the rule
+above says a sampled run hits a wrong input (it was caught on more than 30 of the 40). In lesson 16
+the two chosen programs between them run every opcode and take and skip each kind of jump; the
+third is one of 30 recorded random programs.
+
+The gas a chip is given per run is 4,000 per gate allowed plus 70,000 per reused chip allowed plus
+100,000. The reference chips use 22 to 27 percent of it on their first, dearest run; chips built up
+to their lesson's limits stay under two thirds. A run that still outruns its allowance fails, and a
+grading call that cannot hand the full allowance over stops without writing a result.
+
+Other measured numbers:
 
 | What | Gas |
 |---|---|
 | Create the treasury, then the processor | 1,247,379 + 888,896 |
+| Deploy LessonBook, Credential, Grader and Fab | 9,671,694 |
+| Add the 16 lessons (9,460 bytes of test tables) and set their prices | 10,629,249 |
 | Buy the parts for one chip | about 191,000 per purchase |
-| Tape out a chip | 207,000 to 392,000 across the course |
-| Run a one-gate chip from a contract | 29,825 first in a transaction, 11,819 after |
-| Run the 4-bit adder (4 reused full adders) | 261,848 then 235,342 |
-| Run one step of the Sillu-4 computer (168 gates, 9 reused chips) | 778,394 then 709,389 |
+| Run a one-gate chip from a contract | 30,123 first in a transaction, 11,819 after |
+| Run the 4-bit adder (4 reused full adders) | 264,664 first |
+| Run one step of the Sillu-4 computer (168 gates, 9 reused chips) | 781,291 first |
+| Record a first pass, with the lesson's record and the credential | 331,155 |
 
 X Layer makes a block every second, serves the last 8,191 block hashes on chain (EIP-2935), and
 gives a free read about 50M gas.
