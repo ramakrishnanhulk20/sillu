@@ -28,6 +28,10 @@ contract LessonBook is Ownable2Step {
     /// @param maxParts Most NAND plus LATCH parts the chip itself may burn.
     /// @param maxGates Most gates, counted through reuse. A memory bit is a gate, so this also
     ///        bounds memory.
+    /// @param maxStateBits Most memory bits the chip may hold, counted through reuse. Zero for a
+    ///        lesson without memory; 1 to maxGates for one with it. Every level of reuse copies the
+    ///        memory below it bit by bit on each beat, so this, not the gate limit, is what bounds
+    ///        that cost.
     /// @param maxReuses Most reused chips inside, counted at every level.
     /// @param maxNetlistBytes Longest netlist accepted.
     /// @param gasPerBeat Gas the chip is given for one beat, the same whoever calls. Set above what
@@ -43,6 +47,7 @@ contract LessonBook is Ownable2Step {
         uint32 beats;
         uint32 maxParts;
         uint32 maxGates;
+        uint32 maxStateBits;
         uint32 maxReuses;
         uint32 maxNetlistBytes;
         uint32 gasPerBeat;
@@ -58,9 +63,11 @@ contract LessonBook is Ownable2Step {
     uint256 public constant MAX_REQUIRED = 8;
     /// @notice Most beats one grading may run, so a grading is a bounded piece of work.
     uint256 public constant MAX_BEATS_PER_GRADING = 4096;
-    /// @notice Gas ceiling for a lesson graded inside its tape-out transaction: every beat at its
-    ///         full allowance must fit. X Layer's block limit was 210M on 12 Nov 2026; 15M also
-    ///         stays under the 16.7M per-transaction cap of EIP-7825 should X Layer adopt it.
+    /// @notice The most that the allowances of every beat of a lesson graded inside its tape-out
+    ///         may add up to. A whole tape-out at full allowance can run about 2.5M above this. X
+    ///         Layer enforced no per-transaction gas cap when measured on 12 Nov 2026; should it
+    ///         adopt EIP-7825's 16.7M, a lesson near this bound would be retired and added again
+    ///         with shorter runs. A tape-out that runs out of gas reverts and spends nothing.
     uint256 public constant MAX_INLINE_GAS = 15_000_000;
     /// @notice The least gas a lesson may allow a chip per beat.
     uint256 public constant MIN_GAS_PER_BEAT = 30_000;
@@ -99,6 +106,7 @@ contract LessonBook is Ownable2Step {
     error BadRequiredLessons();
     error AlreadyRetired(uint256 lessonId);
     error NoSuchTest(uint256 run, uint256 beat);
+    error RenounceDisabled();
 
     /// @notice Starts an empty book.
     /// @param operator The address allowed to add and retire lessons.
@@ -108,7 +116,8 @@ contract LessonBook is Ownable2Step {
     /// @dev Operator only. Reverts unless the name uses only letters, digits, spaces and hyphens
     ///      (it is printed into token metadata as it stands); the pin counts are within MAX_PINS
     ///      with at least one output; the tests are a whole number of runs equal to `spec.runs`;
-    ///      the test counts are consistent; and every required lesson exists.
+    ///      the test counts are consistent; the memory limit is zero without memory and 1 to maxGates
+    ///      with it; and every required lesson exists.
     ///      The contract cannot know that the expected outputs are the intended ones. That is the
     ///      operator's duty, checked by passing a reference chip through the real Grader.
     /// @param name The lesson's name, 1 to 32 characters.
@@ -150,6 +159,11 @@ contract LessonBook is Ownable2Step {
         if (spec.retired) revert AlreadyRetired(lessonId);
         spec.retired = true;
         emit LessonRetired(lessonId);
+    }
+
+    /// @notice Disabled: with no operator no lesson could ever be added or retired again.
+    function renounceOwnership() public pure override {
+        revert RenounceDisabled();
     }
 
     /// @notice Whether a lesson id names a lesson.
@@ -244,6 +258,9 @@ contract LessonBook is Ownable2Step {
         }
 
         if (spec.maxGates == 0 || spec.maxParts > spec.maxGates || spec.maxNetlistBytes == 0) revert BadLimits();
+        if (spec.stateful ? spec.maxStateBits == 0 || spec.maxStateBits > spec.maxGates : spec.maxStateBits != 0) {
+            revert BadLimits();
+        }
     }
 
     function _checkName(string calldata name) private pure {

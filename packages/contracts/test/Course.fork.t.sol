@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
-import {console} from "forge-std/Test.sol";
+import {Vm, console} from "forge-std/Test.sol";
 import {CourseFixture} from "./CourseFixture.sol";
 import {Course} from "../script/course/Course.sol";
 import {Netlist} from "../script/course/Netlist.sol";
 import {Chips} from "../script/course/Chips.sol";
 import {LessonBook} from "../src/LessonBook.sol";
 import {Grader} from "../src/Grader.sol";
+import {ICircuits} from "../src/interfaces/ITapeOut.sol";
 
 /// Invariant L1: every lesson goes live only with a reference chip that passes it under the real
 /// Grader. This is the public check that it does, for all 16 lessons, through the real Fab.
@@ -90,11 +91,14 @@ contract CourseForkTest is CourseFixture {
         }
     }
 
-    /// Every opcode of Sillu-4 is exercised by the two programs that are always run.
+    /// Every opcode of Sillu-4 is exercised by the two programs that are always run, and each
+    /// conditional jump is both taken and skipped. A jump counts as taken only when the program
+    /// counter went to the operand and not to the next instruction, and skipped only the other way
+    /// round, so a jump to the next instruction proves neither.
     function test_ChosenPrograms_UseEveryOpcodeAndBothJumpOutcomes() public pure {
         uint256[8] memory seen;
-        bool taken;
-        bool skipped;
+        bool[2] memory taken;
+        bool[2] memory skipped;
         for (uint256 p = 0; p < 2; ++p) {
             uint256[16] memory rom = Course.program(p);
             uint256 pc;
@@ -104,18 +108,23 @@ contract CourseForkTest is CourseFixture {
                 uint256 ins = rom[pc];
                 uint256 op = ins & 7;
                 seen[op]++;
-                uint256 before = pc;
+                uint256 next = (pc + 1) & 15;
                 (pc, acc, flag) = Course.cpuModel(pc, acc, flag, ins);
                 if (op == 5 || op == 6) {
-                    if (pc == ins >> 3 && pc != ((before + 1) & 15)) taken = true;
-                    else skipped = true;
+                    bool toOperand = pc == ins >> 3;
+                    bool toNext = pc == next;
+                    if (toOperand && !toNext) taken[op - 5] = true;
+                    if (toNext && !toOperand) skipped[op - 5] = true;
                 }
             }
         }
         for (uint256 op = 0; op < 8; ++op) {
             assertGt(seen[op], 0, "an opcode is never run by the chosen programs");
         }
-        assertTrue(taken && skipped, "conditional jumps both taken and skipped");
+        assertTrue(taken[0], "JZ is never taken");
+        assertTrue(skipped[0], "JZ is never skipped");
+        assertTrue(taken[1], "JC is never taken");
+        assertTrue(skipped[1], "JC is never skipped");
     }
 
     /// Invariant G4 needs every lesson's gas allowance to sit above what any chip within the
@@ -221,17 +230,22 @@ contract CourseForkTest is CourseFixture {
         _passCourse(learner, Course.DECODER);
         LessonBook.Lesson memory l = book.lesson(Course.MEMORY_BIT);
 
-        // The reference memory bit with nine idle LATCHes in front: 16 gates, 10 of them memory.
+        // The reference memory bit, six NAND and one LATCH, with idle LATCHes in front up to the
+        // lesson's memory limit and idle gates up to its gate limit.
         Netlist.Chip memory c = Netlist.start(2);
-        for (uint256 i = 0; i < 9; ++i) {
+        for (uint256 i = 0; i + 1 < l.maxStateBits; ++i) {
             (, uint256 idle) = c.latch();
             c.drive(idle, c.pin(0));
+        }
+        for (uint256 i = 0; i + l.maxStateBits + 6 < l.maxGates; ++i) {
+            c.nand(c.pin(0), c.pin(1));
         }
         (uint24 q, uint256 pos) = c.latch();
         uint24 keep = c.nand(q, c.inv(c.pin(1)));
         uint24 take = c.nand(c.pin(0), c.pin(1));
         c.drive(pos, c.nand(keep, take));
         c.inv(c.inv(q));
+        assertEq(c.latches, l.maxStateBits, "chip sits exactly at the memory limit");
         assertEq(c.nands + c.latches, l.maxGates, "chip sits exactly at the gate limit");
 
         uint256 id = _pay(learner, Course.MEMORY_BIT, c);
@@ -318,13 +332,38 @@ contract CourseForkTest is CourseFixture {
     }
 
     /// One run of a chip as the first thing in a transaction, the dearest it can be.
-    function _coldRunGas(uint256 id, LessonBook.Lesson memory l) internal returns (uint256 used) {
-        vm.cool(address(circuits));
+    function _coldRunGas(uint256 id, LessonBook.Lesson memory l) internal returns (uint256) {
         bytes memory inputs = new bytes((uint256(l.nIn) + 7) / 8);
+        return this.coldRunGas(
+            l.stateful ? abi.encodeCall(ICircuits.step, (id, "", inputs)) : abi.encodeCall(ICircuits.eval, (id, inputs))
+        );
+    }
+
+    /// Runs `run` on the processor once while recording every account it touches, makes each of them
+    /// cold again with its storage, and measures the run. External, so that all of it happens inside
+    /// one transaction and the measured run is not a transaction of its own.
+    function coldRunGas(bytes calldata run) external returns (uint256 used) {
+        address processor = address(circuits);
+        vm.startStateDiffRecording();
+        (bool ok,) = processor.staticcall(run);
+        Vm.AccountAccess[] memory touched = vm.stopAndReturnStateDiff();
+        assertTrue(ok, "the run reverted");
+        for (uint256 i = 0; i < touched.length; ++i) {
+            _coolOne(touched[i].account);
+            Vm.StorageAccess[] memory slots = touched[i].storageAccesses;
+            for (uint256 j = 0; j < slots.length; ++j) {
+                _coolOne(slots[j].account);
+            }
+        }
         uint256 g = gasleft();
-        if (l.stateful) circuits.step(id, "", inputs);
-        else circuits.eval(id, inputs);
+        (ok,) = processor.staticcall(run);
         used = g - gasleft();
+        assertTrue(ok, "the cold run reverted");
+    }
+
+    /// This test contract and the cheatcode address are left warm: they are not part of a run.
+    function _coolOne(address account) internal {
+        if (account != address(this) && account != address(vm)) vm.cool(account);
     }
 
     function _pad(string memory s, uint256 width) internal pure returns (string memory) {

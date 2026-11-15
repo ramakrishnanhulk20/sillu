@@ -21,7 +21,8 @@ interface IChipRecords {
 
 /// @title Grader
 /// @notice Runs a chip against its lesson's stored tests on chain and records the result for good.
-///         Marks the first chip of each design, and keeps the smallest passing chip per lesson.
+///         Marks the first chip of each design in each lesson, and keeps the smallest passing chip
+///         per lesson.
 /// @dev Nobody administers this contract and a result, once written, stays.
 ///
 ///      Only the Fab can submit a chip, in the transaction that taped it out, so a chip's bytes are
@@ -90,7 +91,7 @@ contract Grader is ReentrancyGuard {
     /// @param seedBlock The block whose hash picked the sampled tests, zero when every run was checked.
     /// @param testsRun How many runs were checked.
     /// @param gates The chip's gates, counted through reuse.
-    /// @param sameDesignAs An earlier chip with the same design, zero when this was the first.
+    /// @param sameDesignAs An earlier chip of this lesson with the same design, zero when this was the first.
     struct Pass {
         uint256 lessonId;
         uint256 circuitId;
@@ -146,9 +147,11 @@ contract Grader is ReentrancyGuard {
 
     /// @notice The chip a learner first passed a lesson with, or zero.
     mapping(address learner => mapping(uint256 lessonId => uint256 circuitId)) public passOf;
-    /// @notice The first chip submitted with a given design.
-    mapping(bytes32 design => uint256 circuitId) public firstOfDesign;
-    /// @notice The earlier chip a chip shares its design with, or zero when it was the first.
+    /// @notice The first chip submitted for a lesson with a given design. The same design in another
+    ///         lesson is that lesson's own first.
+    mapping(uint256 lessonId => mapping(bytes32 design => uint256 circuitId)) public firstOfDesign;
+    /// @notice The earlier chip of the same lesson a chip shares its design with, or zero when it was
+    ///         the first.
     mapping(uint256 circuitId => uint256 earlierCircuitId) public sameDesignAs;
     /// @notice A chip's design: its pins and records, with each reused chip stood in for by that
     ///         chip's own design, so two makers who wire the same thing from their own parts match.
@@ -162,7 +165,7 @@ contract Grader is ReentrancyGuard {
     /// @param circuitId The chip.
     /// @param learner Its maker.
     /// @param lessonId The lesson it was made for.
-    /// @param sameDesignAs An earlier chip with the same design, zero when this is the first.
+    /// @param sameDesignAs An earlier chip of this lesson with the same design, zero when this is the first.
     event Submitted(uint256 indexed circuitId, address indexed learner, uint256 indexed lessonId, uint256 sameDesignAs);
 
     /// @notice Emitted once per chip, when its result becomes final.
@@ -189,7 +192,8 @@ contract Grader is ReentrancyGuard {
     /// @param beatsDone Beats completed inside the next run.
     event GradingPaused(uint256 indexed circuitId, uint32 testsDone, uint32 beatsDone);
 
-    /// @notice Emitted when a lesson's smallest passing chip changes.
+    /// @notice Emitted when a lesson's smallest passing chip changes. Between two chips with as many
+    ///         gates, the record goes to the earlier submission.
     /// @param lessonId The lesson.
     /// @param circuitId The new record chip.
     /// @param holder Its maker.
@@ -202,7 +206,7 @@ contract Grader is ReentrancyGuard {
     error UnknownChip(uint256 circuitId);
     error AlreadySubmitted(uint256 circuitId);
     error PinMismatch(uint32 nIn, uint32 nOut);
-    error MemoryNotAllowed(uint32 stateBits);
+    error TooMuchMemory(uint32 stateBits, uint32 limit);
     error TooManyGates(uint32 gates, uint32 limit);
     error TooManyReuses(uint256 reuses, uint32 limit);
     error NetlistTooLong(uint256 length, uint32 limit);
@@ -239,8 +243,8 @@ contract Grader is ReentrancyGuard {
     ///         here and now; a sampled lesson waits for the next block's hash.
     /// @dev Fab only. Who made the chip and for which lesson is read back from the Fab, never taken
     ///      from an argument (G8). Before the chip runs at all, everything grading will do is
-    ///      bounded: pins equal the lesson's, no memory in a lesson without it, gates, netlist
-    ///      length and reused chips at every level within the lesson's limits (G5). Every reused
+    ///      bounded: pins equal the lesson's, and memory bits, gates and reused chips, all counted
+    ///      through reuse, and netlist length are within the lesson's limits (G5). Every reused
     ///      chip must sit on the Sillu processor and have passed for this same maker (G10), and the
     ///      maker must have passed every lesson this one requires (G12). Any of these failing
     ///      reverts, which undoes the tape-out. Emits Submitted, and Graded when graded here.
@@ -260,9 +264,9 @@ contract Grader is ReentrancyGuard {
         if (reuses > lesson.maxReuses) revert TooManyReuses(reuses, lesson.maxReuses);
         _checkRequired(learner, lessonId);
 
-        uint256 earlier = firstOfDesign[design];
+        uint256 earlier = firstOfDesign[lessonId][design];
         if (earlier == 0) {
-            firstOfDesign[design] = circuitId;
+            firstOfDesign[lessonId][design] = circuitId;
         } else {
             sameDesignAs[circuitId] = earlier;
         }
@@ -354,7 +358,8 @@ contract Grader is ReentrancyGuard {
         return s.status == Status.Passed ? s.learner : address(0);
     }
 
-    /// @notice The smallest passing chip of a lesson.
+    /// @notice The smallest passing chip of a lesson that is the first of its design there. A tie in
+    ///         gates goes to the earlier submission, whichever was graded first.
     /// @param lessonId The lesson.
     /// @return The record, with circuitId zero while nobody has passed.
     function recordOf(uint256 lessonId) external view returns (Record memory) {
@@ -400,7 +405,8 @@ contract Grader is ReentrancyGuard {
     {
         (uint32 nIn, uint32 nOut, uint32 stateBits, uint32 gates) = circuits.circuitInfo(circuitId);
         if (nIn != lesson.nIn || nOut != lesson.nOut) revert PinMismatch(nIn, nOut);
-        if (!lesson.stateful && stateBits != 0) revert MemoryNotAllowed(stateBits);
+        // TapeOut counts memory through reuse, and a lesson without memory allows none.
+        if (stateBits > lesson.maxStateBits) revert TooMuchMemory(stateBits, lesson.maxStateBits);
         // A memory bit is a gate, so the gate limit bounds memory too; checked on its own so that
         // this does not rest on how TapeOut counts.
         if (gates > lesson.maxGates || stateBits > lesson.maxGates) revert TooManyGates(gates, lesson.maxGates);
@@ -593,10 +599,13 @@ contract Grader is ReentrancyGuard {
         s.beatsDone = 0;
         delete s.carry;
 
-        // A record moves only to the first chip of a design, and only for strictly fewer gates.
+        // A record moves only to the first chip of its design in this lesson: for fewer gates, or for
+        // as many and an earlier submission, so a sampled lesson's holder never depends on which
+        // chip happened to be graded first.
         if (sameDesignAs[circuitId] == 0) {
             Record storage record = _records[lessonId];
-            if (record.circuitId == 0 || gates < record.gates) {
+            uint256 holding = record.circuitId;
+            if (holding == 0 || gates < record.gates || (gates == record.gates && circuitId < holding)) {
                 record.circuitId = circuitId;
                 record.holder = learner;
                 record.gates = gates;

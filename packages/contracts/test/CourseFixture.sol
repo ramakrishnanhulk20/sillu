@@ -81,7 +81,17 @@ abstract contract CourseFixture is SilluFixture, CourseDeployer {
         vm.stopPrank();
     }
 
-    /// What the learner signs for a free chip, and their signature over it.
+    /// What the learner signs for their next free chip of a lesson, and their signature over it. The
+    /// nonce is the learner's count of free tries used for that lesson, the only one the Fab takes.
+    function _sign(uint256 learnerKey, uint256 lessonId, Netlist.Chip memory chip)
+        internal
+        view
+        returns (Fab.Design memory, bytes memory)
+    {
+        return _sign(learnerKey, lessonId, chip, fab.freeTriesUsed(vm.addr(learnerKey), lessonId));
+    }
+
+    /// The same with a nonce of the test's choosing, for signatures that are meant to be stale.
     function _sign(uint256 learnerKey, uint256 lessonId, Netlist.Chip memory chip, uint256 nonce)
         internal
         view
@@ -104,12 +114,12 @@ abstract contract CourseFixture is SilluFixture, CourseDeployer {
         return abi.encodePacked(r, s, v);
     }
 
-    /// A free tape-out, as the relay would send it for a learner who signed.
-    function _sponsor(uint256 learnerKey, uint256 lessonId, Netlist.Chip memory chip, uint256 nonce)
+    /// A free tape-out, as the relay would send it for a learner who signed for their next try.
+    function _sponsor(uint256 learnerKey, uint256 lessonId, Netlist.Chip memory chip)
         internal
         returns (uint256 circuitId)
     {
-        (Fab.Design memory design, bytes memory signature) = _sign(learnerKey, lessonId, chip, nonce);
+        (Fab.Design memory design, bytes memory signature) = _sign(learnerKey, lessonId, chip);
         vm.prank(relay);
         circuitId = fab.tapeOutSponsored(design, signature, chip.nl);
     }

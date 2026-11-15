@@ -12,9 +12,9 @@ import {Chips} from "./Chips.sol";
 ///      without looking at the reference design. The reference chip is then run against the table
 ///      by the real Grader, so a wrong model or a wrong chip shows up as a failed lesson.
 ///
-///      Limits are about twice the reference design, with a floor for the smallest lessons. The gas
-///      allowance per beat is 4,000 per gate allowed plus 70,000 per reused chip allowed plus
-///      100,000, against a measured 2,350 per gate and 43,000 per reused chip on a first run.
+///      Limits are about twice the reference design, with a floor for the smallest lessons; memory
+///      bits are twice the reference's, with a floor of four. The gas allowance per beat follows
+///      from the limits, in _allowance.
 library Course {
     uint256 internal constant LESSONS = 16;
 
@@ -42,6 +42,10 @@ library Course {
     uint256 private constant JMP = 4;
     uint256 private constant JZ = 5;
     uint256 private constant JC = 6;
+
+    /// LessonBook's MAX_INLINE_GAS, which a library cannot read from the contract. Were the two
+    /// ever to differ upward, LessonBook would refuse the lesson, and every course test adds all 16.
+    uint256 private constant INLINE_GAS = 15_000_000;
 
     uint256 private constant PROGRAM_BEATS = 16;
     uint256 private constant PROGRAMS = 32;
@@ -76,6 +80,11 @@ library Course {
     }
 
     function lesson(uint256 lessonId) internal pure returns (LessonBook.Lesson memory l, bytes memory tests) {
+        (l, tests) = _lesson(lessonId);
+        l.gasPerBeat = _allowance(l);
+    }
+
+    function _lesson(uint256 lessonId) private pure returns (LessonBook.Lesson memory l, bytes memory tests) {
         if (lessonId == NOT) return _truthTable(lessonId, 1, 1, 8);
         if (lessonId == AND || lessonId == OR) return _truthTable(lessonId, 2, 1, 8);
         if (lessonId == XOR) return _truthTable(lessonId, 2, 1, 12);
@@ -184,7 +193,25 @@ library Course {
         l.maxReuses = maxReuses;
         // A NAND record is 7 bytes; the longest reuse record in the course is 67.
         l.maxNetlistBytes = 7 * maxParts + 80 * maxReuses;
-        l.gasPerBeat = 4_000 * maxGates + 70_000 * maxReuses + 100_000;
+    }
+
+    /// The gas a chip gets per beat. Measured on a fork of X Layer by test/Allowance.fork.t.sol, one
+    /// cold beat of the dearest chip a lesson allows costs about 16,700, plus 2,310 per gate, 58,300
+    /// per reused chip with the widest pins in the course, and 1,410 per memory bit for each reused
+    /// chip, since every level of reuse copies the memory below it bit by bit. Each figure here is
+    /// at least one and a half times its measured cost. A lesson graded inside its tape-out is held
+    /// to its share of LessonBook's MAX_INLINE_GAS; the same test shows that share still clears the
+    /// bar for the lessons it holds back.
+    function _allowance(LessonBook.Lesson memory l) private pure returns (uint32) {
+        uint256 reuses = l.maxReuses;
+        uint256 gas = 4_000 * uint256(l.maxGates) + 90_000 * reuses + 2_200 * uint256(l.maxStateBits) * reuses + 100_000;
+        if (l.tests == 0) {
+            uint256 share = INLINE_GAS / (uint256(l.runs) * l.beats);
+            if (gas > share) gas = share;
+        }
+        // Below LessonBook's MAX_GAS_PER_BEAT of 5,000,000 for every course lesson, so it fits.
+        // forge-lint: disable-next-line(unsafe-typecast)
+        return uint32(gas);
     }
 
     function _truthTable(uint256 lessonId, uint32 nIn, uint32 nOut, uint32 maxGates)
@@ -268,6 +295,7 @@ library Course {
     function _memoryBit() private pure returns (LessonBook.Lesson memory l, bytes memory tests) {
         l = _spec(2, 1, 16, 16, 0);
         l.stateful = true;
+        l.maxStateBits = 4;
         l.runs = 1;
         l.beats = 12;
 
@@ -286,6 +314,7 @@ library Course {
     function _register() private pure returns (LessonBook.Lesson memory l, bytes memory tests) {
         l = _spec(5, 4, 32, 64, 8);
         l.stateful = true;
+        l.maxStateBits = 8;
         l.runs = 1;
         l.beats = 16;
 
@@ -306,6 +335,7 @@ library Course {
     function _counter() private pure returns (LessonBook.Lesson memory l, bytes memory tests) {
         l = _spec(1, 4, 48, 64, 4);
         l.stateful = true;
+        l.maxStateBits = 8;
         l.runs = 1;
         l.beats = 20;
 
@@ -323,9 +353,12 @@ library Course {
     /// always run: a countdown, and one that uses every opcode and takes or skips each kind of
     /// jump. One more is picked by a block hash from 30 random programs. A row is the instruction
     /// the program counter points at, then the outputs: next program counter, accumulator, flag.
+    /// A computer right on both chosen programs and wrong on a share p of the 30 random ones passes
+    /// with chance 1 - p: 90 percent at p = 0.10.
     function _computer() private pure returns (LessonBook.Lesson memory l, bytes memory tests) {
         l = _spec(7, 9, 96, 352, 20);
         l.stateful = true;
+        l.maxStateBits = 18;
         l.runs = uint32(PROGRAMS);
         l.tests = 3;
         l.fixedTests = 2;

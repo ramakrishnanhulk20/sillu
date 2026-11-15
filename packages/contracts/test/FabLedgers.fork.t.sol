@@ -34,7 +34,7 @@ contract LedgerHandler is Test {
     uint256 public bemOut;
     uint256 public paidChips;
     uint256 public freeChips;
-    uint256 internal nonce;
+    uint256 internal newLearners;
 
     constructor(Fab fab_, address operator_, address relay_, uint256 lessons_) {
         fab = fab_;
@@ -68,18 +68,20 @@ contract LedgerHandler is Test {
 
     /// A free chip for a learner no earlier move can have used: a new key every call.
     function sponsorNewLearner(uint256 lessonSeed, bool wrong) external {
-        _sponsor(1000 + nonce, lessonSeed, wrong);
+        _sponsor(1000 + newLearners++, lessonSeed, wrong);
     }
 
     function _sponsor(uint256 key, uint256 lessonSeed, bool wrong) internal {
         bytes memory netlist = wrong ? WRONG : RIGHT;
+        address learner = vm.addr(key);
+        uint256 lessonId = 1 + lessonSeed % lessons;
         Fab.Design memory design = Fab.Design({
-            learner: vm.addr(key),
-            lessonId: 1 + lessonSeed % lessons,
+            learner: learner,
+            lessonId: lessonId,
             netlistHash: keccak256(netlist),
             nIn: 1,
             nOut: 1,
-            nonce: nonce++,
+            nonce: fab.freeTriesUsed(learner, lessonId),
             deadline: block.timestamp + 1 hours
         });
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, fab.designDigest(design));

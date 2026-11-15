@@ -137,24 +137,43 @@ contract GraderForkTest is CourseFixture {
 
     // ---------------------------------------------------------------- wiring (O1, CR1)
 
+    /// Deploys a Grader from an outside call. With forge's dynamic test linking a `new` inside a test
+    /// is a cheatcode, and an expected revert on a cheatcode ends the whole test as if it had passed.
+    function newGrader(ICircuits circuits_, LessonBook book_, Credential credential_, address fab_)
+        external
+        returns (Grader)
+    {
+        return new Grader(circuits_, book_, credential_, fab_);
+    }
+
+    /// Deploys a Credential that names the Grader deployed right after it, reading lesson names from
+    /// `credentialBook`, then that Grader on this suite's book. Both in one call, so the address
+    /// worked out for the Grader is the one it gets.
+    function newGraderWithItsOwnCredential(LessonBook credentialBook) external returns (Grader g, address predicted) {
+        predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
+        Credential c = new Credential(predicted, credentialBook);
+        g = new Grader(circuits, book, c, address(fab));
+    }
+
     function test_Constructor_RefusesACredentialThatNamesAnotherGrader() public {
         vm.expectRevert(Grader.WiringMismatch.selector);
-        new Grader(circuits, book, credential, address(fab));
+        this.newGrader(circuits, book, credential, address(fab));
 
-        // A Credential that does name the new Grader, but reads lesson names from another book.
-        address next = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        Credential otherBook = new Credential(next, LessonBook(address(1)));
+        // A Credential that does name the new Grader is taken when it reads this book, and refused
+        // when it reads lesson names from another.
+        (Grader g, address predicted) = this.newGraderWithItsOwnCredential(book);
+        assertEq(address(g), predicted, "the Credential named the Grader that was deployed");
         vm.expectRevert(Grader.WiringMismatch.selector);
-        new Grader(circuits, book, otherBook, address(fab));
+        this.newGraderWithItsOwnCredential(LessonBook(address(1)));
     }
 
     function test_Constructor_RefusesZeroAddresses() public {
         vm.expectRevert(Grader.ZeroAddress.selector);
-        new Grader(ICircuits(address(0)), book, credential, address(fab));
+        this.newGrader(ICircuits(address(0)), book, credential, address(fab));
         vm.expectRevert(Grader.ZeroAddress.selector);
-        new Grader(circuits, LessonBook(address(0)), credential, address(fab));
+        this.newGrader(circuits, LessonBook(address(0)), credential, address(fab));
         vm.expectRevert(Grader.ZeroAddress.selector);
-        new Grader(circuits, book, credential, address(0));
+        this.newGrader(circuits, book, credential, address(0));
     }
 
     // ---------------------------------------------------------------- G1, G2, G8, G11
@@ -242,8 +261,41 @@ contract GraderForkTest is CourseFixture {
         Netlist.Chip memory chip = Chips.memoryBit();
         vm.deal(learner, PRICE);
         vm.prank(learner);
-        vm.expectRevert(abi.encodeWithSelector(Grader.MemoryNotAllowed.selector, 1));
+        vm.expectRevert(abi.encodeWithSelector(Grader.TooMuchMemory.selector, 1, 0));
         fab.tapeOut{value: PRICE}(andLesson, chip.nl, 2, 1);
+    }
+
+    /// Invariant G5: a lesson with memory takes up to its memory limit and not one bit more. The
+    /// memory bit lesson allows four; a correct memory bit with three idle bits in front holds
+    /// exactly four, and with four idle bits holds one too many, though within the parts and gate
+    /// limits either way.
+    function test_Submit_TakesMemoryUpToTheLessonsLimit() public {
+        LessonBook.Lesson memory l = book.lesson(memoryLesson);
+        assertEq(l.maxStateBits, 4, "the memory bit lesson allows four bits");
+
+        uint256 atLimit = _pay(learner, memoryLesson, _memoryBitBehindIdleBits(l.maxStateBits - 1));
+        assertEq(grader.chip(atLimit).gates, 10, "seven parts and three idle bits");
+        assertEq(uint8(_status(atLimit)), uint8(Grader.Status.Passed), "exactly at the limit is taken and passes");
+
+        Netlist.Chip memory over = _memoryBitBehindIdleBits(l.maxStateBits);
+        vm.deal(learner, PRICE);
+        vm.prank(learner);
+        vm.expectRevert(abi.encodeWithSelector(Grader.TooMuchMemory.selector, 5, 4));
+        fab.tapeOut{value: PRICE}(memoryLesson, over.nl, 2, 1);
+    }
+
+    /// The reference memory bit behind `idle` memory bits that load the data pin and drive nothing.
+    function _memoryBitBehindIdleBits(uint256 idle) internal pure returns (Netlist.Chip memory c) {
+        c = Netlist.start(2);
+        for (uint256 i = 0; i < idle; ++i) {
+            (, uint256 pos) = c.latch();
+            c.drive(pos, c.pin(0));
+        }
+        (uint24 q, uint256 bit) = c.latch();
+        uint24 keep = c.nand(q, c.inv(c.pin(1)));
+        uint24 take = c.nand(c.pin(0), c.pin(1));
+        c.drive(bit, c.nand(keep, take));
+        c.inv(c.inv(q));
     }
 
     /// Invariant G5: gates are counted through reuse. Eight reused full adders hold 72 gates; 25
@@ -918,7 +970,7 @@ contract GraderForkTest is CourseFixture {
         assertEq(grader.sameDesignAs(first), 0, "the first is the first");
         assertEq(grader.sameDesignAs(copy), first, "the copy points to it");
         assertEq(grader.sameDesignAs(again), first, "so does the maker's own second chip");
-        assertEq(grader.firstOfDesign(grader.designOf(copy)), first, "one first per design");
+        assertEq(grader.firstOfDesign(notLesson, grader.designOf(copy)), first, "one first per design in a lesson");
         assertEq(grader.designOf(copy), grader.designOf(first), "same design");
 
         assertEq(grader.passedBy(copy), other, "a copy still passes");
@@ -938,7 +990,8 @@ contract GraderForkTest is CourseFixture {
 
         // The same bytes with different pins are a different design.
         uint256 otherPins = _pay(other, andLesson, _sameBytesTwoInputs());
-        assertEq(grader.sameDesignAs(otherPins), 0, "pins are part of the design");
+        assertEq(grader.sameDesignAs(otherPins), 0, "not marked");
+        assertTrue(grader.designOf(otherPins) != grader.designOf(first), "pins are part of the design");
     }
 
     function _sameBytesTwoInputs() internal pure returns (Netlist.Chip memory c) {
@@ -947,15 +1000,27 @@ contract GraderForkTest is CourseFixture {
         c.nands = 1;
     }
 
-    /// Invariant G14: the marker follows a design across lessons and whatever its result was.
-    function test_Copy_IsMarkedAcrossLessonsAndAfterAFail() public {
+    /// Invariant G14: the marker compares chips within one lesson. The same design sent to two
+    /// lessons is the first of its design in each; a later identical chip in the same lesson is
+    /// marked, whatever the earlier one's result was.
+    function test_Copy_IsMarkedWithinALessonOnlyAndAfterAFail() public {
         uint256 failed = _pay(learner, andLesson, Chips.orGate());
         assertEq(uint8(_status(failed)), uint8(Grader.Status.Failed), "OR fails the AND lesson");
 
         uint256 orLesson = _addStandalone(Course.OR);
-        uint256 later = _pay(other, orLesson, Chips.orGate());
-        assertEq(uint8(_status(later)), uint8(Grader.Status.Passed), "OR passes the OR lesson");
-        assertEq(grader.sameDesignAs(later), failed, "and is shown as the same design as the earlier chip");
+        uint256 elsewhere = _pay(other, orLesson, Chips.orGate());
+        assertEq(uint8(_status(elsewhere)), uint8(Grader.Status.Passed), "OR passes the OR lesson");
+        assertEq(grader.designOf(elsewhere), grader.designOf(failed), "the same design");
+        assertEq(grader.sameDesignAs(elsewhere), 0, "but in another lesson, so it is not marked");
+        assertEq(grader.firstOfDesign(orLesson, grader.designOf(elsewhere)), elsewhere, "the OR lesson's own first");
+
+        uint256 again = _pay(other, andLesson, Chips.orGate());
+        assertEq(uint8(_status(again)), uint8(Grader.Status.Failed), "OR fails the AND lesson again");
+        assertEq(grader.sameDesignAs(again), failed, "marked against the earlier chip of its lesson, which failed");
+
+        uint256 copy = _pay(stranger, orLesson, Chips.orGate());
+        assertEq(grader.sameDesignAs(copy), elsewhere, "marked against the first in the OR lesson");
+        assertEq(grader.passesOf(stranger)[0].sameDesignAs, elsewhere, "and its pass record says so");
     }
 
     /// Invariant G14: two makers who wire the same adder from their own full adders have different
@@ -992,7 +1057,8 @@ contract GraderForkTest is CourseFixture {
 
     // ---------------------------------------------------------------- G15: the record
 
-    /// Invariant G15: a lesson's record moves only to a passing chip with strictly fewer gates.
+    /// Invariant G15: a lesson graded inside the tape-out grades chips in the order they arrive, so
+    /// its record moves only to a passing chip with strictly fewer gates.
     function test_Record_MovesOnlyToAStrictlySmallerPassingChip() public {
         uint256 lessonId = _roomyAndLesson();
         uint256 big = _pay(learner, lessonId, _function2(8));
@@ -1045,6 +1111,41 @@ contract GraderForkTest is CourseFixture {
         assertEq(uint8(grader.grade(original)), uint8(Grader.Status.Passed), "the original passes");
         assertEq(grader.recordOf(adderLesson).circuitId, original, "and takes the record at 36 gates");
         assertEq(grader.recordOf(adderLesson).holder, first, "for the maker who submitted the design first");
+    }
+
+    /// Invariant G15: two different designs with as many gates, in a lesson that samples. The later
+    /// submission is graded first and takes the empty record; when the earlier one passes, the
+    /// record moves to it. The holder is the first to submit, not the first to be graded.
+    function test_Record_ATieGoesToTheEarlierSubmission() public {
+        address first = makeAddr("first");
+        uint256 original = _pay(first, adderLesson, Chips.adder4Flat());
+        uint256 swapped = _pay(other, adderLesson, _swapFirstNandInputs(Chips.adder4Flat()));
+        assertTrue(keccak256(circuits.netlist(swapped)) != keccak256(circuits.netlist(original)), "bytes differ");
+        assertEq(grader.sameDesignAs(swapped), 0, "so it is its own design");
+        assertEq(grader.chip(original).gates, 36, "the flat adder");
+        assertEq(grader.chip(swapped).gates, 36, "as many gates");
+
+        _reachSeed(swapped, SEED_HASH);
+        vm.setBlockhash(grader.chip(original).seedBlock, SEED_HASH);
+        vm.expectEmit(address(grader));
+        emit RecordSet(adderLesson, swapped, other, 36);
+        assertEq(uint8(grader.grade(swapped)), uint8(Grader.Status.Passed), "the later chip is graded first");
+        assertEq(grader.recordOf(adderLesson).circuitId, swapped, "and takes the empty record");
+
+        vm.expectEmit(address(grader));
+        emit RecordSet(adderLesson, original, first, 36);
+        assertEq(uint8(grader.grade(original)), uint8(Grader.Status.Passed), "the earlier chip passes");
+        Grader.Record memory record = grader.recordOf(adderLesson);
+        assertEq(record.circuitId, original, "the tie goes to the earlier submission");
+        assertEq(record.holder, first, "and to its maker");
+    }
+
+    /// The same chip with the two inputs of its first NAND swapped: the same gates, other bytes.
+    function _swapFirstNandInputs(Netlist.Chip memory c) internal pure returns (Netlist.Chip memory) {
+        for (uint256 i = 1; i <= 3; ++i) {
+            (c.nl[i], c.nl[i + 3]) = (c.nl[i + 3], c.nl[i]);
+        }
+        return c;
     }
 
     function _roomyAndLesson() internal returns (uint256 lessonId) {

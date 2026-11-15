@@ -30,6 +30,7 @@ contract LessonBookTest is Test {
             beats: 1,
             maxParts: 8,
             maxGates: 8,
+            maxStateBits: 0,
             maxReuses: 0,
             maxNetlistBytes: 56,
             gasPerBeat: 132_000,
@@ -131,6 +132,7 @@ contract LessonBookTest is Test {
         l.runs = 2;
         _expectRefused(l, tests, LessonBook.BadRuns.selector);
         l.stateful = true;
+        l.maxStateBits = 1;
         _add(l, tests);
     }
 
@@ -166,6 +168,7 @@ contract LessonBookTest is Test {
     function test_AddLesson_RefusesMoreBeatsThanOneGradingMayRun() public {
         (LessonBook.Lesson memory l,) = _and();
         l.stateful = true;
+        l.maxStateBits = 1;
         l.beats = 1024;
         l.runs = 4;
         l.tests = 3;
@@ -203,6 +206,24 @@ contract LessonBookTest is Test {
         _expectRefused(l, tests, LessonBook.BadGasPerBeat.selector);
         l.gasPerBeat = 5_000_001;
         _expectRefused(l, tests, LessonBook.BadGasPerBeat.selector);
+    }
+
+    /// A lesson without memory allows none; a lesson with memory allows 1 to maxGates bits.
+    function test_AddLesson_MemoryLimitFitsTheLesson() public {
+        (LessonBook.Lesson memory l, bytes memory tests) = _and();
+        l.maxStateBits = 1;
+        _expectRefused(l, tests, LessonBook.BadLimits.selector);
+        l.maxStateBits = 0;
+        assertEq(book.lesson(_add(l, tests)).maxStateBits, 0, "no memory, no bits");
+
+        l.stateful = true;
+        _expectRefused(l, tests, LessonBook.BadLimits.selector);
+        l.maxStateBits = l.maxGates + 1;
+        _expectRefused(l, tests, LessonBook.BadLimits.selector);
+        l.maxStateBits = 1;
+        assertEq(book.lesson(_add(l, tests)).maxStateBits, 1, "one bit");
+        l.maxStateBits = l.maxGates;
+        assertEq(book.lesson(_add(l, tests)).maxStateBits, l.maxGates, "as many bits as gates");
     }
 
     function test_AddLesson_RequiredLessonsMustExistAndRise() public {
@@ -297,6 +318,7 @@ contract LessonBookTest is Test {
         l.nIn = 12;
         l.nOut = 5;
         l.stateful = true;
+        l.maxStateBits = 1;
         l.beats = 3;
         l.runs = 2;
         bytes memory tests = hex"aa0b01bb0c02cc0d03dd0e04ee0f05ff0006";
@@ -345,6 +367,14 @@ contract LessonBookTest is Test {
                 assertEq(outputs[i], tests[offset + inBytes + i], "output byte");
             }
         }
+    }
+
+    /// A book with no operator could never add or retire a lesson again.
+    function test_RenounceOwnership_IsDisabled() public {
+        vm.prank(operator);
+        vm.expectRevert(LessonBook.RenounceDisabled.selector);
+        book.renounceOwnership();
+        assertEq(book.owner(), operator, "the operator stays");
     }
 
     function test_Operator_ChangesHandsInTwoSteps() public {

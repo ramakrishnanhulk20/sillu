@@ -56,6 +56,7 @@ contract CredentialTest is Test {
             beats: 1,
             maxParts: 8,
             maxGates: 8,
+            maxStateBits: 0,
             maxReuses: 0,
             maxNetlistBytes: 56,
             gasPerBeat: 132_000,
@@ -68,11 +69,18 @@ contract CredentialTest is Test {
         grader.bind(credential);
     }
 
+    /// Deploys a Credential from an outside call. With forge's dynamic test linking a `new` inside a
+    /// test is a cheatcode, and an expected revert on a cheatcode ends the whole test as if it had passed.
+    function newCredential(address grader_, LessonBook book_) external returns (Credential) {
+        return new Credential(grader_, book_);
+    }
+
     function test_Constructor_RefusesZeroAddresses() public {
         vm.expectRevert(Credential.ZeroAddress.selector);
-        new Credential(address(0), book);
+        this.newCredential(address(0), book);
         vm.expectRevert(Credential.ZeroAddress.selector);
-        new Credential(address(grader), LessonBook(address(0)));
+        this.newCredential(address(grader), LessonBook(address(0)));
+        assertEq(this.newCredential(address(grader), book).grader(), address(grader), "both given: deployed");
     }
 
     function test_Issue_MintsOneLockedTokenAndRecordsThePass() public {

@@ -41,7 +41,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     /// @param netlistHash keccak256 of the exact netlist bytes.
     /// @param nIn Input pins.
     /// @param nOut Output pins.
-    /// @param nonce Any number the learner has not used before.
+    /// @param nonce The learner's count of free tries used for this lesson when signing.
     /// @param deadline Last second, as a block timestamp, at which the signature is good.
     struct Design {
         address learner;
@@ -62,6 +62,9 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     bytes32 public constant DESIGN_TYPEHASH = keccak256(
         "Design(address learner,uint256 lessonId,bytes32 netlistHash,uint32 nIn,uint32 nOut,uint256 nonce,uint256 deadline)"
     );
+
+    /// @notice The most free tries per learner per lesson any Fab can be deployed with (S7).
+    uint256 public constant MAX_FREE_TRIES = 10;
 
     uint256 private constant IDLE = 1;
     uint256 private constant BUYING = 2;
@@ -103,10 +106,9 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     mapping(uint256 lessonId => uint256 price) public priceOf;
     /// @notice Whether the relay may tape out a lesson for free.
     mapping(uint256 lessonId => bool) public isFree;
-    /// @notice Free chips a learner has made for a lesson.
+    /// @notice Free chips a learner has made for a lesson, which is also the nonce their next
+    ///         signature for that lesson must carry.
     mapping(address learner => mapping(uint256 lessonId => uint256)) public freeTriesUsed;
-    /// @notice Whether a learner's signed nonce has been spent.
-    mapping(address learner => mapping(uint256 nonce => bool)) public nonceUsed;
 
     mapping(uint256 circuitId => ChipRecord) private _chips;
     uint256 private _purchase = IDLE;
@@ -171,6 +173,8 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     error ZeroAddress();
     error WiringMismatch();
     error RenounceDisabled();
+    error BadFreeTries(uint256 tries);
+    error LessonNotGradedInTapeOut(uint256 lessonId);
     error NotForSale(uint256 lessonId);
     error WrongPrice(uint256 price, uint256 sent);
     error PriceBelowTapeOutFee(uint256 price, uint256 fee);
@@ -179,7 +183,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     error SignatureExpired(uint256 deadline);
     error NetlistHashMismatch();
     error WrongSigner(address signer);
-    error NonceAlreadyUsed(uint256 nonce);
+    error StaleSignature(uint256 expected, uint256 got);
     error AlreadyPassed(uint256 lessonId);
     error NoFreeTriesLeft(uint256 lessonId);
     error DailyFreeCapReached();
@@ -192,7 +196,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     error OkbFloatTooLow(uint256 fee, uint256 float);
     error BemCostMismatch(uint256 expected, uint256 spent);
     error UnexpectedParts();
-    error PartsLeftOver();
+    error PartsNotBurned();
     error ChipNotReceived(uint256 circuitId);
     error ChipNotDelivered(uint256 circuitId);
     error AmountAboveLedger();
@@ -208,7 +212,8 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     /// @param grader_ The Grader, deployed with this contract's address as its Fab.
     /// @param payout_ The one address income and float can be withdrawn to.
     /// @param operator_ The address allowed to change settings and withdraw.
-    /// @param freeTriesPerLesson_ Free chips one learner may make for one free lesson.
+    /// @param freeTriesPerLesson_ Free chips one learner may make for one free lesson, 1 to
+    ///        MAX_FREE_TRIES. Anything else reverts with BadFreeTries.
     constructor(
         ICircuits circuits_,
         LessonBook book_,
@@ -220,6 +225,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
         if (address(circuits_) == address(0) || address(book_) == address(0) || payout_ == address(0)) {
             revert ZeroAddress();
         }
+        if (freeTriesPerLesson_ == 0 || freeTriesPerLesson_ > MAX_FREE_TRIES) revert BadFreeTries(freeTriesPerLesson_);
         ITransistors parts_ = ITransistors(circuits_.transistors());
         if (parts_.circuits() != address(circuits_)) revert WiringMismatch();
         if (
@@ -268,7 +274,9 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     /// @notice Tapes out a free lesson's chip for the learner who signed the design. The float pays.
     /// @dev Relay only, and only for a lesson marked free, so the relay's identity checks cannot be
     ///      skipped (S2). The signature must be the learner's own EIP-712 signature over the lesson,
-    ///      the hash of these exact netlist bytes, the pins, a nonce and a deadline; it spends once
+    ///      the hash of these exact netlist bytes, the pins, a nonce and a deadline. The nonce must
+    ///      equal freeTriesUsed for this learner and lesson, else StaleSignature: a signature spends
+    ///      once, and dies as soon as any later one of that learner for that lesson is accepted
     ///      (S1). Each learner has freeTriesPerLesson tries per free lesson and none once they have
     ///      passed it (S7), and all learners together are held to dailyFreeCap chips a day (S2).
     ///      Contract wallets cannot sign: only a plain 65-byte signature is accepted, so that no
@@ -293,11 +301,10 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
 
         address learner = ECDSA.recoverCalldata(designDigest(design), signature);
         if (learner != design.learner) revert WrongSigner(learner);
-        if (nonceUsed[learner][design.nonce]) revert NonceAlreadyUsed(design.nonce);
-        nonceUsed[learner][design.nonce] = true;
+        uint256 used = freeTriesUsed[learner][lessonId];
+        if (design.nonce != used) revert StaleSignature(used, design.nonce);
 
         if (grader.passOf(learner, lessonId) != 0) revert AlreadyPassed(lessonId);
-        uint256 used = freeTriesUsed[learner][lessonId];
         if (used >= freeTriesPerLesson) revert NoFreeTriesLeft(lessonId);
         freeTriesUsed[learner][lessonId] = used + 1;
         _countFreeChip();
@@ -310,7 +317,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
 
     /// @notice Adds OKB to the float that pays the tape-out fee on free chips. Anyone may.
     /// @dev Emits OkbFloatFunded. The BEM float needs no call: send BEM to this contract.
-    function fundOkbFloat() external payable {
+    function fundOkbFloat() external payable nonReentrant {
         okbFloat += msg.value;
         emit OkbFloatFunded(msg.sender, msg.value);
     }
@@ -329,7 +336,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     ///      fee, which the price must cover.
     /// @param lessonId The lesson.
     /// @param price The price in OKB wei.
-    function setPrice(uint256 lessonId, uint256 price) external onlyOwner {
+    function setPrice(uint256 lessonId, uint256 price) external nonReentrant onlyOwner {
         if (!book.lessonExists(lessonId)) revert LessonBook.UnknownLesson(lessonId);
         if (price != 0) {
             uint256 fee = circuits.TAPEOUT_FEE();
@@ -340,11 +347,14 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     }
 
     /// @notice Marks a lesson as free through the relay, or not.
-    /// @dev Operator only. Reverts for an unknown lesson.
+    /// @dev Operator only. Reverts for an unknown lesson, and with LessonNotGradedInTapeOut when
+    ///      marking free a lesson that samples its runs: a free chip must be graded inside its own
+    ///      tape-out, so the relay never has to send a grading call (R6). Unmarking always works.
     /// @param lessonId The lesson.
     /// @param free Whether the float pays for it.
-    function setFree(uint256 lessonId, bool free) external onlyOwner {
+    function setFree(uint256 lessonId, bool free) external nonReentrant onlyOwner {
         if (!book.lessonExists(lessonId)) revert LessonBook.UnknownLesson(lessonId);
+        if (free && book.lesson(lessonId).tests != 0) revert LessonNotGradedInTapeOut(lessonId);
         isFree[lessonId] = free;
         emit FreeSet(lessonId, free);
     }
@@ -352,7 +362,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     /// @notice Sets the most free chips per day across all learners.
     /// @dev Operator only. This is what a stolen relay key or a swarm of wallets can cost in a day.
     /// @param chips The cap. Zero closes the free path.
-    function setDailyFreeCap(uint64 chips) external onlyOwner {
+    function setDailyFreeCap(uint64 chips) external nonReentrant onlyOwner {
         dailyFreeCap = chips;
         emit DailyFreeCapSet(chips);
     }
@@ -363,7 +373,7 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     /// @notice Sets the only address allowed to call tapeOutSponsored.
     /// @dev Operator only.
     /// @param relay_ The relay. Zero closes the free path.
-    function setRelay(address relay_) external onlyOwner {
+    function setRelay(address relay_) external nonReentrant onlyOwner {
         relay = relay_;
         emit RelaySet(relay_);
     }
@@ -374,20 +384,20 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
     /// @dev Operator only. TapeOut's parts contract is unpublished; this stands between a fee that
     ///      moves and the float.
     /// @param amount The ceiling in BEM base units.
-    function setMaxBemPerChip(uint256 amount) external onlyOwner {
+    function setMaxBemPerChip(uint256 amount) external nonReentrant onlyOwner {
         maxBemPerChip = amount;
         emit MaxBemPerChipSet(amount);
     }
 
     /// @notice Stops new chips on both paths. Withdrawals and grading are not affected.
     /// @dev Operator only.
-    function pause() external onlyOwner {
+    function pause() external nonReentrant onlyOwner {
         _pause();
     }
 
     /// @notice Lets chips be made again.
     /// @dev Operator only.
-    function unpause() external onlyOwner {
+    function unpause() external nonReentrant onlyOwner {
         _unpause();
     }
 
@@ -543,12 +553,20 @@ contract Fab is Ownable2Step, Pausable, ReentrancyGuard, EIP712, IERC1155Receive
         (uint256 nands, uint256 latches,) = NetlistReader.count(netlist);
         if (nands + latches > lesson.maxParts) revert TooManyParts(nands + latches, lesson.maxParts);
 
-        _buyParts(nands, latches);
-        circuitId = circuits.tapeout{value: fee}(netlist, nIn, nOut);
-        // Exactly zero is the point: one part left over means the count was wrong.
-        // forge-lint: disable-next-line(incorrect-strict-equality)
-        if (parts.balanceOf(address(this), NAND) != 0 || parts.balanceOf(address(this), LATCH) != 0) {
-            revert PartsLeftOver();
+        {
+            // Measured against what the Fab already held, so a part that reached it some other way
+            // can never stop every later tape-out, while a part bought and not burned still reverts.
+            uint256 nandsHeld = parts.balanceOf(address(this), NAND);
+            uint256 latchesHeld = parts.balanceOf(address(this), LATCH);
+            _buyParts(nands, latches);
+            circuitId = circuits.tapeout{value: fee}(netlist, nIn, nOut);
+            // Exact is the point: a balance that moved either way means the count was wrong.
+            // forge-lint: disable-start(incorrect-strict-equality)
+            if (
+                parts.balanceOf(address(this), NAND) != nandsHeld
+                    || parts.balanceOf(address(this), LATCH) != latchesHeld
+            ) revert PartsNotBurned();
+            // forge-lint: disable-end(incorrect-strict-equality)
         }
         if (_chips[circuitId].maker != address(0) || circuits.ownerOf(circuitId) != address(this)) {
             revert ChipNotReceived(circuitId);
