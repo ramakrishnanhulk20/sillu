@@ -1,17 +1,52 @@
 # Sillu threat model
 
-Revision 3, 13 November 2026. Revision 1 was written on 2 November, before any contract code, from a
+Revision 4, 15 November 2026. Revision 1 was written on 2 November, before any contract code, from a
 plain description of what the system does with security left out on purpose. Method: the threat
 model pass from the Monad Foundation's article on writing secure code with LLMs. Revision 2 followed
-a change in TapeOut itself and four design decisions. Revision 3 follows the contract code: it
-sharpens four invariants where writing the code showed the earlier wording was weaker than it could
-be, and adds section D, which says where each contract invariant is upheld and which test shows it.
+a change in TapeOut itself and four design decisions. Revision 3 followed the contract code and added
+section D, which says where each contract invariant is upheld and which test shows it. Revision 4
+follows the first independent review of the code and of this document, before any of the four
+course contracts was deployed.
 
 Section C is the definition of done. Every change to a contract or the server names the invariant
 ids it touches and the file and function that upholds each one. Ids are never reused: a removed
 invariant keeps its number and says why it went.
 
 The system this describes is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
+## What changed since revision 3
+
+An independent reviewer read the four contracts and this document on 15 November and found two
+important gaps, three small ones and seven places where section C fell short. All were fixed in the
+code before deploy, each with a test that fails without the fix.
+
+1. G17 is new, and it is the finding that mattered most. Each lesson's gas allowance must be at
+   least one and a half times the cold cost of the dearest chip its limits allow. Measured, it was
+   not: a correct computer built to lesson 16's limits, with its memory nested deep through reuse,
+   needed 5.36M gas a beat against an allowance of 2.91M, and would have failed for good. TapeOut
+   copies memory bits bit by bit at every level of reuse, so the cost follows depth times memory.
+   Lessons now limit memory bits (G5), and five lessons' allowances went up.
+2. G5 gains a limit on memory bits counted through reuse, set to about twice each reference
+   design's memory. It replaces the rule that a lesson without memory takes none, which is now the
+   case of a limit of zero.
+3. G14: the copy marker is kept per lesson. Shared across lessons, anyone could submit a design
+   under another lesson with the same pins and spoil it for every record.
+4. G15: a tie in gates goes to the earlier submission, whichever chip was graded first. Before, a
+   copier could swap one gate's two inputs, which is a new design to the marker, grade first and
+   take the record.
+5. S1 and S7: the signed nonce must equal the learner's count of free tries used for that lesson.
+   A signature now dies as soon as any later one is accepted; before, a stored signature lived
+   until its deadline.
+6. S4: the Fab requires its parts balance after a tape-out to equal its balance before. Before, it
+   required exactly zero, so one part reaching it any other way would have stopped every chip for
+   good.
+7. S6 and standard 1: every function the Fab itself defines that changes state now sits behind the
+   one reentrancy guard. Adding to the float did not, which made three written claims untrue.
+8. R6 is enforced on chain: a lesson that samples its tests cannot be marked free.
+9. S7: a Fab cannot be deployed with more than 10 free tries per lesson, or none.
+10. O2: the LessonBook cannot be renounced, so the book can never be frozen with a wrong lesson in it.
+11. Two non-goals are corrected to match the code: the record rule, and that the copy marker works
+    at byte level.
 
 ## What changed since revision 2
 
@@ -230,12 +265,14 @@ Off chain:
   grade stops, without recording anything, when it cannot give that allowance in full, and a chip
   that runs out inside its allowance fails. Test: grade a correct chip while lowering the gas
   limit step by step; every call passes, makes partial progress or reverts, and none records a
-  fail.
+  fail. G4 rests on G17.
 - G5. Everything grading does is bounded before the chip first runs: its pin counts equal the
-  lesson's; a stateless lesson requires no memory bits; its gates, memory bits, netlist length and
-  reused chips at every level are within the lesson's limits; the number of tests and beats is
-  fixed by the lesson. The count of reused chips comes from walking the netlist and adding the
-  stored counts of the chips it reuses, since gate count alone understates cost.
+  lesson's; its gates, its memory bits (both counted through reuse), its netlist length and its
+  reused chips at every level are within the lesson's limits, and a lesson without memory allows
+  none; the number of tests and beats is fixed by the lesson. The count of reused chips comes from
+  walking the netlist and adding the stored counts of the chips it reuses, since gate count alone
+  understates cost. Memory has its own limit because every level of reuse copies the memory below
+  it on each beat.
 - G6. A pass means that for every test the lesson prescribes and every beat, the chip's outputs
   equal the lesson's stored expected outputs over exactly its output pins. A lesson that tests
   fewer than all its rows publishes how many it runs and the chance that a chip wrong on a given
@@ -257,15 +294,22 @@ Off chain:
 - G13. A lesson never changes after it is added: pins, limits, tests, expected outputs and
   required lessons are fixed. Retiring a lesson stops new chips for it and changes nothing else.
   Nothing in a lesson is an address the Grader calls; test data is read, never executed.
-- G14. The copy marker is truthful. The first chip submitted with a given design is recorded once
-  as the first of that design, and every later identical chip points to it. A design is the pin
-  counts and the records, with each reused chip standing in as its own design, not its id, so the
-  same wiring built from two makers' own parts is one design.
-- G15. A lesson's record moves only to a chip that passed that lesson with strictly fewer gates
-  and is the first of its design. A tie leaves the earlier holder in place, and a copy never
-  holds a record.
+- G14. The copy marker is truthful. The first chip submitted for a lesson with a given design is
+  recorded once as that lesson's first of the design, and every later identical chip for the same
+  lesson points to it. A design is the pin counts and the records, with each reused chip standing
+  in as its own design, not its id, so the same wiring built from two makers' own parts is one
+  design. The comparison is of bytes: a gate with its two inputs swapped is a new design.
+- G15. A lesson's record moves only to a chip that passed that lesson, is the lesson's first of its
+  design, and has fewer gates than the holder, or as many and an earlier submission (a lower chip
+  id). The holder therefore never depends on the order chips happen to be graded in, and a copy
+  never holds a record.
 - G16. Grading in pieces gives the same result as grading in one call. Progress only moves
   forward, the order of tests is fixed by the seed, and anyone may send the next piece.
+- G17. Every lesson's gas allowance per beat is at least one and a half times the cost of the
+  dearest chip the lesson's limits allow, run cold (every account it touches unread before), so
+  that the allowance never decides the result for a correct chip. Shown by one measured test per
+  lesson over several shapes: long chains of gates, the deepest nesting, the widest reuse, reused
+  chips with the widest pins in the course, and all memory at the bottom of the deepest nesting.
 
 ### LessonBook
 - L1. A lesson goes live only with a reference chip that passes it under the real Grader, and the
@@ -284,8 +328,9 @@ Off chain:
 - S1. The float pays only for a design the learner signed. The signature covers the learner's
   own address, the lesson, the hash of the netlist, the pin counts, a nonce and a deadline, under
   an EIP-712 domain that names chain 196 and the Fab's address. A signature not made by the
-  learner it names is refused. Each signature spends once and fails after its deadline. Malleable
-  signatures are refused. The bytes taped out are the bytes hashed.
+  learner it names is refused. The nonce must equal the learner's count of free tries used for that
+  lesson, so each signature spends once and dies as soon as any later one is accepted; it also fails
+  after its deadline. Malleable signatures are refused. The bytes taped out are the bytes hashed.
 - S2. A free tape-out happens only when the relay is the caller and only for a lesson marked
   free, so the off-chain identity checks cannot be skipped. Free chips per day have a cap on
   chain, so a stolen relay key or a swarm of wallets loses at most one day's cap.
@@ -294,14 +339,16 @@ Off chain:
   limit, and the parts it will burn are within the lesson's limit.
 - S4. Parts bought equal parts burned. The Fab buys exactly the NAND and LATCH counts the tape-out
   burns, approves the processor for the exact cost read from it in the same call, requires that
-  all of that approval was taken, and holds zero parts afterwards. A count or a cost that
-  disagrees with TapeOut's own makes the call revert.
+  all of that approval was taken, and holds exactly as many parts afterwards as before. A count or
+  a cost that disagrees with TapeOut's own makes the call revert. A part that reaches the Fab some
+  other way stops nothing.
 - S5. The chip recorded is the one the tape-out returned in the same call, and it is in its
   maker's wallet when the transaction ends. Otherwise nothing happens.
 - S6. Nothing that runs during a parts purchase can change nonces, allowances or ledgers, or read
   stale values of them. The Fab accepts parts only from the Sillu parts contract, in a purchase it
   started itself. No learner code runs anywhere in a tape-out.
-- S7. Each learner gets a fixed number of free tries per free lesson. No allowance is unlimited.
+- S7. Each learner gets a fixed number of free tries per free lesson, from 1 to 10, set at
+  deploy. No allowance is unlimited.
 
 ### Fab, paid path
 - P1. A paid tape-out takes exactly the lesson's current price in OKB. Any other amount reverts,
@@ -337,8 +384,9 @@ Off chain:
   maker, pass a chip, move a ledger or change a setting. Its balance is kept to a few days of gas.
 - R5. When the cache, identity verification or the RPC is unavailable, the API refuses. Every
   request has a size cap, a schema with integer types and ranges, and a timeout.
-- R6. The relay never needs to call grade: the free lessons are small enough to be graded inside
-  their tape-out. Grading a paid lesson is sent from the learner's own wallet, or by anyone.
+- R6. The relay never needs to call grade: only a lesson graded inside its tape-out can be marked
+  free, which the Fab enforces. Grading a paid lesson is sent from the learner's own wallet, or by
+  anyone.
 - R7. Server secrets exist only in production server settings. They never reach a public
   variable, the client bundle, a log line or an error sent to a client. Error text from providers
   and the RPC is never passed through.
@@ -376,7 +424,8 @@ Off chain:
   attribution or a ledger.
 - O2. The docs list every operator power and what it can break: adding a lesson with wrong tests,
   retiring a lesson others build on, prices, the free list, the daily cap, the relay, pausing, and
-  withdrawing the floats.
+  withdrawing the floats. Neither the LessonBook nor the Fab can be renounced: with no operator a
+  wrong lesson could never be retired and the floats could never be withdrawn.
 
 ### General standards
 
@@ -386,7 +435,8 @@ Off chain:
    - Non-transferable credential: one override of the token's update step that reverts unless it
      is a mint. Covers every transfer entry point, including any a library update adds.
    - Token moves: SafeERC20, exact allowances, reset to zero. One reentrancy guard across every
-     state-changing entry point of the Fab and the Grader.
+     state-changing function the Fab and the Grader define. The one exception is the two-step
+     ownership hand-over inherited from OpenZeppelin, which touches no ledger, chip or result.
    - Small lessons: test every input, never a hand-picked list.
    - Text in pages: text nodes only, a rule a grep can check.
    - Rate limits: an atomic sliding window. Covers concurrent requests, not large address pools.
@@ -409,8 +459,8 @@ Off chain:
    - Logs never hold access tokens or keys. Addresses and IPs are kept for a stated number of days.
 4. Fail closed.
    - Refuse on: a zero block hash, an unreadable netlist, a pin mismatch, an unknown or retired
-     lesson, a used nonce, a passed deadline, a float that cannot cover the chip, a fee above the
-     ceiling, a parts count that disagrees with TapeOut's.
+     lesson, a stale nonce, a passed deadline, a float that cannot cover the chip, a fee above the
+     ceiling, a parts count that disagrees with TapeOut's, more memory than the lesson allows.
    - Limits apply to netlist bytes, reused chips, memory bits, tests, beats, request size and
      model output, and every outside call has a timeout.
    - Safe defaults at launch: a small daily free cap, a small hot-wallet balance, confirmation
@@ -418,16 +468,24 @@ Off chain:
 5. Non-goals: what Sillu does not defend against.
    - Authorship. Sillu proves a wallet taped out a chip that passed. It does not prove who drew
      it. Netlists are public and can be copied; the copy marker shows a copy for what it is and
-     does not stop one. A design changed by one gate is a new design to the marker.
+     does not stop one. The marker compares bytes: a design changed by one gate, or with one
+     gate's inputs swapped, is a new design to it, and the same design in another lesson is that
+     lesson's own first.
    - Full correctness on wide lessons. Sampled tests prove the published number of tests and
      nothing more.
    - A sampled chip nobody grades in time. Its tests come from the hash of the block after the
      tape-out, which X Layer serves for 8,191 blocks, a little over two hours. If no one calls
      grade inside that window the chip expires as not passed and the try is spent. Anyone can
      make the call, and the app makes it as soon as the block exists.
-   - Who holds a record first. A record goes to the first chip of a design to pass. Someone who
-     sees a smaller design and submits it first is, on chain, its first maker. That matters only
-     if a prize ever rides on records, and it is said here so that nobody assumes otherwise.
+   - Who holds a record first. A record goes to the smallest chip, and between equals to the one
+     submitted first, among chips that are their lesson's first of their design. Someone who sees
+     a smaller design and submits it first is, on chain, its first maker. That matters only if a
+     prize ever rides on records, and it is said here so that nobody assumes otherwise.
+   - A lesson near the gas bound if X Layer adds a per-transaction cap. A lesson graded inside its
+     tape-out may have its allowances add up to 15M, and a whole tape-out at full allowance can run
+     about 2.5M above that. X Layer enforced no per-transaction cap when measured on 12 November.
+     Should it adopt EIP-7825's 16.7M, such a lesson would be retired and added again with shorter
+     runs. A tape-out that runs out of gas reverts and spends nothing.
    - Trusted parties: X Layer's sequencer; TapeOut's multisig, its frozen processor code and its
      two unpublished implementations; the BEM token's owner; the embedded-wallet provider; the
      gateway that serves our code; the web host, the cache and the model provider; public RPC
@@ -456,8 +514,8 @@ duty of the docs page, not of a contract.
 | G1 | `Fab._make` tapes out and submits in one call; `Grader.submit` sets the seed block to the next block | `Grader.fork.t.sol`: `test_Submit_GradesInlineOrWaitsForALaterBlock`, `test_Grade_WaitsUntilTheSeedBlockHasPassed` |
 | G2 | `Grader.submit` takes the Fab alone and reads the maker back from it; the Fab holds one fixed processor | `testFuzz_Submit_OnlyTheFab`, `test_Submit_RefusesAChipTheFabDidNotMake` |
 | G3 | `Grader.grade` | `test_Grade_RunsTheChosenCasesThenTheRunsTheSeedPicks`, `test_Grade_ReadsAnOlderSeedFromTheBlockHashHistory`, `test_Grade_AZeroHashInsideTheWindowGradesNothing`, `test_Grade_ExpiresOnceTheSeedBlockHasAgedOut` |
-| G4 | `Grader._grade`, `_beatGas`, `_beat` | `test_Gas_StarvingACorrectChipNeverRecordsAFail`, `test_Gas_StarvingATapeOutNeverLeavesAFailedChip`, `test_Gas_EveryRunGetsExactlyTheLessonsAllowance`, `test_Gas_AChipThatOutrunsItsAllowanceFails`; `Course.fork.t.sol`: the four `test_Allowance_` tests |
-| G5 | `Grader._checkSize`, `_lineage`, `submit`; `LessonBook._checkShape` | `test_Submit_RefusesPinsThatAreNotTheLessons`, `test_Submit_RefusesMemoryInALessonWithoutIt`, `test_Submit_CountsGatesThroughReuse`, `test_Submit_RefusesMoreReusedChipsThanTheLessonAllows`, `test_Submit_CountsReusedChipsAtEveryLevel`, `test_Submit_RefusesANetlistLongerThanTheLessonAllows` |
+| G4 | `Grader._grade`, `_beatGas`, `_beat` | `test_Gas_StarvingACorrectChipNeverRecordsAFail`, `test_Gas_StarvingATapeOutNeverLeavesAFailedChip`, `test_Gas_EveryRunGetsExactlyTheLessonsAllowance`, `test_Gas_AChipThatOutrunsItsAllowanceFails`; with each call its own transaction (`forge test --isolate`), all of `test_Gas_` and `test_Pieces_` |
+| G5 | `Grader._checkSize`, `_lineage`, `submit`; `LessonBook._checkShape` | `test_Submit_RefusesPinsThatAreNotTheLessons`, `test_Submit_RefusesMemoryInALessonWithoutIt`, `test_Submit_TakesMemoryUpToTheLessonsLimit`; `LessonBook.t.sol`: `test_AddLesson_MemoryLimitFitsTheLesson`; `test_Submit_CountsGatesThroughReuse`, `test_Submit_RefusesMoreReusedChipsThanTheLessonAllows`, `test_Submit_CountsReusedChipsAtEveryLevel`, `test_Submit_RefusesANetlistLongerThanTheLessonAllows` |
 | G6 | `Grader._beat`, `_sameBits` | `test_Pass_OnlyTheRightFunctionOfSixteen`, `test_Pass_ComparesEveryOutputPinAcrossBytes`, `test_Pass_IgnoresBitsAboveTheLastOutputPin`, `test_Pass_StepsAChipWithMemoryThroughItsRun`, `test_Fail_AnAnswerShorterThanTheOutputPins`, `test_Grade_ASubtlyWrongChipLivesOrDiesByTheSeed`. The odds are published in ARCHITECTURE.md section 9. |
 | G8 | `Fab._make` writes the maker once; `Fab.tapeOutSponsored` takes the signer; `Grader.submit` reads `chipOf` | `Fab.fork.t.sol`: `test_Sponsored_TheRelayCannotNameAMaker`, `test_TapeOut_MakesHandsOverAndGradesInOneTransaction` |
 | G9 | `Grader._lineage` and `_pass` use the recorded maker, never the chip's current owner | `test_Credit_StaysWithTheMakerWhenTheChipIsSold` |
@@ -465,20 +523,22 @@ duty of the docs page, not of a contract.
 | G11 | `Grader.submit`, `grade`; `Fab.tapeOut`, `tapeOutSponsored` | `test_Submit_OncePerChip`, `test_Grade_NothingToGradeForUnknownOrFinalChips`; `Fab.fork.t.sol`: `test_TapeOut_AWrongChipIsMadePaidForAndFailed` |
 | G12 | `Grader._checkRequired` | `test_Required_OnlyTheMakersOwnPassesCount` |
 | G13 | `LessonBook` has no function that edits a lesson; `Fab._make` refuses a retired one | `LessonBook.t.sol`: `test_Retire_ChangesOnlyTheRetiredFlag`; `test_Retire_DoesNotStopAChipAlreadySubmitted` |
-| G14 | `Grader.submit`, `_lineage` | `test_Copy_ALaterIdenticalChipPointsToTheFirst`, `test_Copy_ADifferentDesignIsNotMarked`, `test_Copy_IsMarkedAcrossLessonsAndAfterAFail`, `test_Copy_SeesThroughReusedChips` |
-| G15 | `Grader._pass` | `test_Record_MovesOnlyToAStrictlySmallerPassingChip`, `test_Record_NeverGoesToACopy` |
+| G14 | `Grader.submit`, `_lineage` | `test_Copy_ALaterIdenticalChipPointsToTheFirst`, `test_Copy_ADifferentDesignIsNotMarked`, `test_Copy_IsMarkedWithinALessonOnlyAndAfterAFail`, `test_Copy_SeesThroughReusedChips` |
+| G15 | `Grader._pass` | `test_Record_MovesOnlyToAStrictlySmallerPassingChip`, `test_Record_ATieGoesToTheEarlierSubmission`, `test_Record_NeverGoesToACopy` |
+| G17 | `Course._allowance` (the lesson data); checked against the TapeOut processor itself | `Allowance.fork.t.sol`: `test_Allowance_IsAtLeastOneAndAHalfTimesTheDearestColdBeat`; `Course.fork.t.sol`: the four `test_Allowance_` tests |
 | G16 | `Grader._grade`, `_pause`, `_runFor` | `test_Pieces_GiveTheSameResultAsOneCall`, `test_Pieces_CarryAChipsMemoryAcrossCalls`, `test_Grade_TakingTheSeedIsProgressAndOutlivesTheWindow` |
 | L1 | The operator's duty; the lessons and their reference chips are in `script/course` | `Course.fork.t.sol`: `test_L1_EveryReferenceChipPassesItsOwnLesson` |
 | CR1 | `Credential.issue`, `_update`, `approve`, `setApprovalForAll` | `Credential.t.sol`: `testFuzz_Issue_OnlyTheGrader`, `test_Issue_OncePerLearnerPerLesson`, `test_Issue_CallsNothingOnTheHolder`, `test_Token_CannotBeMovedApprovedOrBurned` |
 | CR2 | `Credential.tokenURI`; `LessonBook._checkName` | `testFuzz_TokenURI_ParsesForAnyChipId`; `LessonBook.t.sol`: `testFuzz_AddLesson_NameHoldsOnlySafeCharacters` |
 | CR3 | `Grader.passesOf` | `test_PassesOf_HoldsWhatAStrangerNeedsToCheckAgain` |
-| S1 | `Fab.tapeOutSponsored`, `designDigest` | `test_Sponsored_ASignatureSpendsOnce`, `test_Sponsored_FailsAfterTheDeadline`, `test_Sponsored_TheNetlistMustBeTheOneSigned`, `test_Sponsored_ChangingAnySignedFieldBreaksTheSignature`, `test_Sponsored_TheSignatureIsBoundToThisChainAndThisFab`, `test_Sponsored_RefusesMalleableAndShortSignatures` |
+| S1 | `Fab.tapeOutSponsored`, `designDigest` | `test_Sponsored_ASignatureSpendsOnce`, `test_Sponsored_FailsAfterTheDeadline`, `test_Sponsored_TheNetlistMustBeTheOneSigned`, `test_Sponsored_ChangingAnySignedFieldBreaksTheSignature`, `test_Sponsored_TheSignatureIsBoundToThisChainAndThisFab`, `test_Sponsored_RefusesMalleableAndShortSignatures`, `test_Sponsored_TwoSignaturesForOneTryOnlyOneSpends`, `test_Sponsored_TheTryCountAndTheNonceStayInStep` |
 | S2 | `Fab.tapeOutSponsored`, `_countFreeChip` | `testFuzz_Sponsored_OnlyTheRelay`, `test_Sponsored_OnlyLessonsMarkedFree`, `test_Sponsored_TheDailyCapHoldsAcrossAllLearners` |
 | S3 | `Fab._make` | `test_TapeOut_RefusesBeforeBuyingAnything` |
-| S4 | `Fab._buyParts`, `_make` | `test_TapeOut_BuysExactlyThePartsOfEachKindTheChipBurns`, `test_TapeOut_AChipOfOnlyMemoryPartsBuysOnlyThose`, `test_TapeOut_AChipOfReusedChipsBuysNothing`, `test_TapeOut_RevertsWhenTheProcessorTakesADifferentSumThanItReports`, `test_TapeOut_RevertsIfAnyPartIsLeftAfterTheTapeOut`; `FabLedgers.fork.t.sol`: `invariant_NoPartsAndNoAllowanceLeftBehind` |
+| S4 | `Fab._buyParts`, `_make` | `test_TapeOut_BuysExactlyThePartsOfEachKindTheChipBurns`, `test_TapeOut_AChipOfOnlyMemoryPartsBuysOnlyThose`, `test_TapeOut_AChipOfReusedChipsBuysNothing`, `test_TapeOut_RevertsWhenTheProcessorTakesADifferentSumThanItReports`, `test_TapeOut_RevertsIfAPartBoughtIsNotBurned`, `test_TapeOut_AStrayPartInTheFabDoesNotBlockTapeOuts`; `FabLedgers.fork.t.sol`: `invariant_NoPartsAndNoAllowanceLeftBehind` |
 | S5 | `Fab._make` | `test_TapeOut_MakesHandsOverAndGradesInOneTransaction`, `test_TapeOut_RevertsIfTheReturnedChipIsNotTheFabs`, `test_TapeOut_RevertsIfTheChipDoesNotReachItsMaker` |
-| S6 | `Fab.onERC1155Received`; one reentrancy guard over every entry point; a plain transfer and a plain mint | `test_Hook_RefusesPartsFromAStranger`, `test_Hook_RefusesEveryCallOutsideAPurchase`, `test_TapeOut_CallsNothingOnAContractMaker` |
-| S7 | `Fab.tapeOutSponsored`, with the number of tries fixed at deploy | `test_Sponsored_EachLearnerGetsAFixedNumberOfTriesPerLesson`, `test_Sponsored_NoFreeTriesForALessonAlreadyPassed` |
+| S6 | `Fab.onERC1155Received`; one reentrancy guard over every state-changing function the Fab defines; a plain transfer and a plain mint | `test_Hook_RefusesPartsFromAStranger`, `test_Hook_RefusesEveryCallOutsideAPurchase`, `test_TapeOut_CallsNothingOnAContractMaker`, `test_Rescue_ATokenThatCallsBackIntoTheFabIsRefused` |
+| S7 | `Fab.tapeOutSponsored`; the Fab constructor bounds the tries to 1 to 10 | `test_Sponsored_EachLearnerGetsAFixedNumberOfTriesPerLesson`, `test_Sponsored_NoFreeTriesForALessonAlreadyPassed`, `test_Constructor_FreeTriesRunFromOneToTheCap` |
+| R6 | `Fab.setFree` refuses a lesson that samples its tests | `test_SetFree_RefusesALessonThatSamplesItsRuns` |
 | P1 | `Fab.tapeOut` | `testFuzz_TapeOut_TakesExactlyThePrice`, `test_TapeOut_APriceChangeBetweenQuoteAndSendCostsNothing` |
 | P2 | `Fab.tapeOut`, `_buyParts` | `test_TapeOut_MakesHandsOverAndGradesInOneTransaction`, `test_TapeOut_RefusesAPriceThatNoLongerCoversTapeOutsFee` |
 | P3 | `Fab._buyParts`, `tapeOutSponsored` | `test_TapeOut_RevertsWhenTheBemFloatCannotCoverTheChip`, `test_Sponsored_RevertsWhenTheOkbFloatCannotCoverTheFee`, `test_Sponsored_NeverSpendsIncome` |
@@ -488,6 +548,7 @@ duty of the docs page, not of a contract.
 | M6 | `Fab._buyParts`, `setMaxBemPerChip` | `test_TapeOut_RefusesABemCostAboveTheCeiling`, `test_TapeOut_AFeeThatJumpsIsStoppedByTheCeiling` |
 | T1 | `SilluTreasury` constructor | `test_Supply_CannotBeBoughtOut`, `test_ZeroPriceProcessor_IsExhaustedForOneProtocolFee` |
 | O1 | The constructors of `Grader` and `Fab` check each other's addresses and store them for good | `test_Wiring_IsFixedAndPointsAtTheSilluProcessor`, `test_Constructor_RefusesAGraderThatNamesAnotherFab`, `test_Constructor_RefusesACredentialThatNamesAnotherGrader` |
+| O2 | `LessonBook.renounceOwnership` and `Fab.renounceOwnership` revert | `LessonBook.t.sol`: `test_RenounceOwnership_IsDisabled`; `Fab.fork.t.sol`: `test_RenounceOwnership_IsDisabled` |
 
 What the tests do not cover is written at the top of each test file.
 
@@ -498,6 +559,6 @@ What the tests do not cover is written at the top of each test file.
 - The embedded-wallet provider's default for signing without a confirmation screen.
 - Whether TapeOut publishes the source of its new factory and parts implementations; checked at
   every weekly scan.
-- A second pair of eyes on this document and on the code: both were written by the same hand, and
-  the review before the backend is called done is asked to attack them.
+- A second reader went through this document and the code on 15 November, before deploy. A
+  security audit with attack scripts against the deployed contracts is still to come.
 - The four course contracts are tested on a fork of X Layer mainnet and are not deployed yet.
