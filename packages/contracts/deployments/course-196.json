@@ -1,0 +1,16 @@
+{
+  "bemCeiling": 2000128,
+  "bemNeeded": 18000180,
+  "book": "0xDd0e0ae4aE5103D9aad41fc2a483FcC0eA98A668",
+  "chainId": 196,
+  "circuits": "0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4",
+  "credential": "0x7488BcbFc997737129df58F6A929423df51EE454",
+  "deployBlock": 76035325,
+  "deployer": "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01",
+  "fab": "0x223A525F6C129A56049e91f1469E41474a0E9528",
+  "firstCircuitId": 4,
+  "freeTriesPerLesson": 3,
+  "grader": "0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D",
+  "operator": "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01",
+  "payout": "0x96E854aBDdc5C618ca843956d1303017b586aB75"
+}

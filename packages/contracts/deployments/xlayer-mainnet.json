@@ -39,5 +39,310 @@
   "sourceVerification": {
     "sourcify": "exact_match for SilluTreasury and EvalProbe, 2026-11-13",
     "okxExplorer": "not yet verified there"
+  },
+  "course": {
+    "deployedAt": "2026-11-16",
+    "commit": "f3e9cca",
+    "lessonBook": "0xDd0e0ae4aE5103D9aad41fc2a483FcC0eA98A668",
+    "credential": "0x7488BcbFc997737129df58F6A929423df51EE454",
+    "grader": "0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D",
+    "fab": "0x223A525F6C129A56049e91f1469E41474a0E9528",
+    "deployer": "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01",
+    "operator": "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01",
+    "payout": "0x96E854aBDdc5C618ca843956d1303017b586aB75",
+    "deployBlock": 76035325,
+    "sourceVerification": {
+      "sourcify": "exact_match for LessonBook, Credential, Grader and Fab, 2026-11-16"
+    },
+    "deployTransactions": [
+      { "step": "deploy LessonBook", "hash": "0x74b383e8f53a8bbc8dbfe5bf89eb45d73536c9443cacb58a34f05517d3a80ec8", "block": 76035336, "gasUsed": 1629740 },
+      { "step": "deploy Credential", "hash": "0xad2d18b996545fa58dcb635639b412baee9cee08044e74e98b17b13111ac3c59", "block": 76035338, "gasUsed": 1752939 },
+      { "step": "deploy Grader", "hash": "0x71876343a21feffb0addc4acc5fc771abade08917e1536622c839b815578085e", "block": 76035341, "gasUsed": 2829345 },
+      { "step": "deploy Fab", "hash": "0x0a25b064ef2d9120059abf3bd764ea6b8224aa961e30bacc1d58633364e821f4", "block": 76035343, "gasUsed": 3507524 },
+      { "step": "add lesson 1: NOT gate", "hash": "0xa1adfe2773ec7507a61cd3b98c0e7499aee8f034a6a10e54e87de8d32f94590f", "block": 76035345, "gasUsed": 158545 },
+      { "step": "add lesson 2: AND gate", "hash": "0xd6735d6f53ba30ecf8c41369924a72d4353dee7d9c573039ffa149f85c2dc4d9", "block": 76035347, "gasUsed": 183860 },
+      { "step": "add lesson 3: OR gate", "hash": "0xd82b074067aaa8407022709bdca341ca645bbb45b07388be350e29ffe4246556", "block": 76035349, "gasUsed": 183476 },
+      { "step": "add lesson 4: XOR gate", "hash": "0xa8b4f15fc13e360a72f651300d2d6fd003d4b9eefaff73e7e9125af3b3d3b0cf", "block": 76035351, "gasUsed": 183872 },
+      { "step": "add lesson 5: Multiplexer", "hash": "0x8d3d5d91567467ae1a1bb9ca46bc198fee4c6ef09615ae022b656c687f076dea", "block": 76035354, "gasUsed": 185758 },
+      { "step": "add lesson 6: Half adder", "hash": "0xcfffda319310a45fad677a7974f7991befe728ec7d7020dd08e135e445699aa4", "block": 76035356, "gasUsed": 185104 },
+      { "step": "add lesson 7: Full adder", "hash": "0xda600d8baf245661e20264603beef5510cd7346e9a7d5142824a7ff8b13dec38", "block": 76035358, "gasUsed": 185200 },
+      { "step": "add lesson 8: 4-bit adder", "hash": "0x4c559f9a00a6a2d490e1eda1ba1724194570ab182e47cb2a655a76b24eda41d4", "block": 76035360, "gasUsed": 1271960 },
+      { "step": "add lesson 9: Incrementer", "hash": "0x170c0d82ed54be3f4e8f8b9781a9584b1e2188594a1f0526d6814ab9e0ccb994", "block": 76035362, "gasUsed": 208225 },
+      { "step": "add lesson 10: Zero detector", "hash": "0x711a22d71ca64f6b9b631a54d7b8ee325de54fe926088a640025c9628a5ff4b8", "block": 76035364, "gasUsed": 208990 },
+      { "step": "add lesson 11: Instruction decoder", "hash": "0x46b7b771a477db3e40b064754fd0cc9c9c0f6fe17d7ef327ccf23025b9cecf6a", "block": 76035366, "gasUsed": 189781 },
+      { "step": "add lesson 12: Memory bit", "hash": "0xdd0686d5b6d142f89fa40c3265ff66588bbcf0ef1c1ad2ce220206d96ef0be69", "block": 76035368, "gasUsed": 185379 },
+      { "step": "add lesson 13: 4-bit register", "hash": "0x4dcff418d072e7f8cca5ebdea190b122c3af2648677ae4b074dcb24f11d5ff4a", "block": 76035370, "gasUsed": 209686 },
+      { "step": "add lesson 14: 4-bit counter", "hash": "0xf7516a5695a089e539dd0c78b077955cfca76e9ddc33090d75bd5e4dfa694c23", "block": 76035372, "gasUsed": 231353 },
+      { "step": "add lesson 15: ALU", "hash": "0xe4afaaa00de6b8aeeba9da0299af76a9ff44e4ff037a98645d0cec1e7e10d9d4", "block": 76035375, "gasUsed": 4535807 },
+      { "step": "add lesson 16: Sillu-4 computer", "hash": "0xd61d90862e08faa5095832206e4d8e726c24bd687a64aa4953161d2bfac2640d", "block": 76035377, "gasUsed": 1273551 },
+      { "step": "mark lesson 1 free through the relay", "hash": "0xcbc44e1ba3be1b3913740bf5dd4c49bf2a3bef15c1f64cc430b7dd0fdbc35d4f", "block": 76035379, "gasUsed": 64064 },
+      { "step": "mark lesson 2 free through the relay", "hash": "0x8584791a2b77716a4a5b3a3211682b2aacf78a522dab14b5ca9ddca9683e8069", "block": 76035381, "gasUsed": 64064 },
+      { "step": "mark lesson 3 free through the relay", "hash": "0x0418e320445c6ae422fd7c2eee986968b363cb8a2eba275571a7fdf404b5f7ed", "block": 76035383, "gasUsed": 64064 },
+      { "step": "cap one chip's parts at 0.02000128 BEM", "hash": "0x9f4b5920706336fa6f3c5836adbb359775e2503dbf72183bd99458ff406da3b4", "block": 76035385, "gasUsed": 49252 },
+      { "step": "move 0.1800018 BEM to the Fab to pay for chip parts", "hash": "0x3656ae29eb792bef349cdb7fd84c59bad99f6cb76bf29a148ae1db93f6118cf7", "block": 76035387, "gasUsed": 51598 }
+    ],
+    "seedRuns": [
+      {
+        "run": 1,
+        "lesson": 1,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 4,
+        "lessonsPassedAfter": 1,
+        "transactions": [
+          { "step": "put lesson 1 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x01d1ecf5483e04e1f1b1367a51a42d43b453d0415bd617e4d50e3c96220d426a", "block": 76035440, "gasUsed": 66821 },
+          { "step": "tape out lesson 1's reference chip as chip 4, paying 0.0013 OKB", "hash": "0x714e847cbb3a94fd71d97268dd25646602d9ba058d01610233550679e6d2d3dd", "block": 76035441, "gasUsed": 777522 },
+          { "step": "take lesson 1 off sale", "hash": "0xe1079f53f38184c0fd95c478518bea0ff3ac24442590267c0e294025c116f73b", "block": 76035443, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 2,
+        "lesson": 2,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 5,
+        "lessonsPassedAfter": 2,
+        "transactions": [
+          { "step": "put lesson 2 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x3997cc511f89a737b3c6e348f1bec9f7b3ce6468a5ceb8c0aebdf6dba484dc3c", "block": 76035466, "gasUsed": 66821 },
+          { "step": "tape out lesson 2's reference chip as chip 5, paying 0.0013 OKB", "hash": "0x57a96c15fa8af951741f2b3ebab0a0d3046cee6aacafa977275b8b8c5966b279", "block": 76035468, "gasUsed": 774523 },
+          { "step": "take lesson 2 off sale", "hash": "0xbd6db72653726ed483e056579d1a9673d62983b5412ee16fd24b791ebb528769", "block": 76035471, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 3,
+        "lesson": 3,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 6,
+        "lessonsPassedAfter": 3,
+        "transactions": [
+          { "step": "put lesson 3 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x034c3b2c0ecafeba436319c696d6d70c69db0a03e2d1c92e35c5878910aba3b0", "block": 76035493, "gasUsed": 66821 },
+          { "step": "tape out lesson 3's reference chip as chip 6, paying 0.0013 OKB", "hash": "0x8b05e9801a72459e7cfd7446e06c067e68c091a23826d245e37a49b85751e215", "block": 76035495, "gasUsed": 787574 },
+          { "step": "take lesson 3 off sale", "hash": "0xa90f7345a05a9fb93ad278ab6aacde27151bb20a3c6b09a188210b8ca273fbf2", "block": 76035498, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 4,
+        "lesson": 4,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 7,
+        "lessonsPassedAfter": 4,
+        "transactions": [
+          { "step": "put lesson 4 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x6f90d63b15340be8359704bf07e96a91bd7d2126f203de5b5b50735bba58f5c0", "block": 76035522, "gasUsed": 66821 },
+          { "step": "tape out lesson 4's reference chip as chip 7, paying 0.0013 OKB", "hash": "0xfcc0632960ae8824f294012df4f37a6e5068c02aa06a9afdd5166170280f0e2a", "block": 76035524, "gasUsed": 799844 },
+          { "step": "take lesson 4 off sale", "hash": "0xe40370128d57b70b719eb34893fc94c90926a30c3904dcc1dd8fe161e2ca7bac", "block": 76035527, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 5,
+        "lesson": 5,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 8,
+        "lessonsPassedAfter": 5,
+        "transactions": [
+          { "step": "put lesson 5 on sale at the tape-out fee, 0.0013 OKB", "hash": "0xb0da67c60fd8845f70014cc728f6338b2221cc3c45b8a284c2af18be52da83ee", "block": 76035556, "gasUsed": 66821 },
+          { "step": "tape out lesson 5's reference chip as chip 8, paying 0.0013 OKB", "hash": "0xb66a23ab5d2a862954f60f6e66590ab9e31b42a089015472485303364eb12bdd", "block": 76035558, "gasUsed": 890574 },
+          { "step": "take lesson 5 off sale", "hash": "0xe12c8bedd8d9c3cbaec1c053d1a154522d8c4ffb729d3916468a001405e0f6c9", "block": 76035560, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 6,
+        "lesson": 6,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 9,
+        "lessonsPassedAfter": 6,
+        "transactions": [
+          { "step": "put lesson 6 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x30546bf5b1bc5c1619de36bc6f8b10ed367e00501baf91247c152c91823b789c", "block": 76035583, "gasUsed": 66821 },
+          { "step": "tape out lesson 6's reference chip as chip 9, paying 0.0013 OKB", "hash": "0xc09863a52c3ed7a70f744a82337ab4c01d4e5f3b6788c7ffb432487fcba5595d", "block": 76035586, "gasUsed": 814558 },
+          { "step": "take lesson 6 off sale", "hash": "0x5f691202dc389cc1cc1b0771e8557e3fff0fbc874999ccf2e273387c81830314", "block": 76035588, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 7,
+        "lesson": 7,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 10,
+        "lessonsPassedAfter": 7,
+        "transactions": [
+          { "step": "put lesson 7 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x339918053be4c958736339ba6276962d95120f898341fa62aeddcf131cb08ead", "block": 76035612, "gasUsed": 66821 },
+          { "step": "tape out lesson 7's reference chip as chip 10, paying 0.0013 OKB", "hash": "0x9dadff07fa7865857a8aa8b8196d73dfc5c558cfac702b030a82bf95c8bff379", "block": 76035614, "gasUsed": 1002548 },
+          { "step": "take lesson 7 off sale", "hash": "0x057fcd521d91b5a46756e391c1c7cde10eb746fb0c1fe89e77c08d7a886065a6", "block": 76035617, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 8,
+        "lesson": 8,
+        "move": "tape out the reference chip; grading carried on in the next run",
+        "chip": 11,
+        "lessonsPassedAfter": 7,
+        "transactions": [
+          { "step": "put lesson 8 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x0213c93265e71d09e222fc88e98f3bf75cd018de572364c533ab8d6da95e9f4b", "block": 76035639, "gasUsed": 66821 },
+          { "step": "tape out lesson 8's reference chip as chip 11, paying 0.0013 OKB", "hash": "0xa992b81c37c3431c76260bee6df1a023f7ab087a3b431a8c7290327fbe00cb97", "block": 76035641, "gasUsed": 623234 },
+          { "step": "take lesson 8 off sale", "hash": "0x3a531f3252686d3ca300c7c2f32b5b3b081857ef782813a128fc356ce42f5c68", "block": 76035644, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 9,
+        "lesson": 8,
+        "move": "grade the reference chip; it passed",
+        "chip": 11,
+        "lessonsPassedAfter": 8,
+        "transactions": [
+          { "step": "grade chip 11, lesson 8's reference chip", "hash": "0x79633ade35feedf76c7b06bf6413d9a16afcc3dfe8545746003a28ddeeab8354", "block": 76035669, "gasUsed": 6268741 }
+        ]
+      },
+      {
+        "run": 10,
+        "lesson": 9,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 12,
+        "lessonsPassedAfter": 9,
+        "transactions": [
+          { "step": "put lesson 9 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x4e9610f9033bfff3146c692543745cef46652b10768e015d402d1c2ecf587bb2", "block": 76035694, "gasUsed": 66821 },
+          { "step": "tape out lesson 9's reference chip as chip 12, paying 0.0013 OKB", "hash": "0x732f6474b8389c386a559fbe67972ce33a84869dec0a598544601b5caa5959ed", "block": 76035696, "gasUsed": 1536732 },
+          { "step": "take lesson 9 off sale", "hash": "0x04188c5634f40b6ac979db20eebe8ef8f3c0a53335fdf211be187893e2512cc0", "block": 76035698, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 11,
+        "lesson": 10,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 13,
+        "lessonsPassedAfter": 10,
+        "transactions": [
+          { "step": "put lesson 10 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x846ef37bf3f1dbeff30af3291aa813b39b8ba42394a9cb8e5146ccb8abc227c2", "block": 76035723, "gasUsed": 66821 },
+          { "step": "tape out lesson 10's reference chip as chip 13, paying 0.0013 OKB", "hash": "0x1796f1b133298d1329d94daf574f22bd7e825b3d7b7d788889d43693b8e56933", "block": 76035725, "gasUsed": 1313693 },
+          { "step": "take lesson 10 off sale", "hash": "0xffe3aaf3d50f3d39c95f37b015539359a530be62fa125e5b849ac5fee3ebd851", "block": 76035727, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 12,
+        "lesson": 11,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 14,
+        "lessonsPassedAfter": 11,
+        "transactions": [
+          { "step": "put lesson 11 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x070935fcf8e1567cfab8f195ad4e4523d9f72c14090fc23f8fcada36ff910895", "block": 76035752, "gasUsed": 66821 },
+          { "step": "tape out lesson 11's reference chip as chip 14, paying 0.0013 OKB", "hash": "0x9e9f16e937a0b50c638be8c8c6f01a322de2b63f6a2a457be99348fedd8fb58a", "block": 76035755, "gasUsed": 1316291 },
+          { "step": "take lesson 11 off sale", "hash": "0xbc16731d54e148ecfa05223ac251210b177a0636d842789ef3d1ca9c03a75f46", "block": 76035757, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 13,
+        "lesson": 12,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 15,
+        "lessonsPassedAfter": 12,
+        "transactions": [
+          { "step": "put lesson 12 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x3b8d903d736e5bd5f3b6e3d078f0c65061b9d555caf11560afe0054ef10d9c69", "block": 76035782, "gasUsed": 66821 },
+          { "step": "tape out lesson 12's reference chip as chip 15, paying 0.0013 OKB", "hash": "0x94e8b31cd1292acad1f53b89870b00a056960b66fdf4ba2868aa97b358135a54", "block": 76035784, "gasUsed": 1110333 },
+          { "step": "take lesson 12 off sale", "hash": "0x252f466dd621afa406cae01b6664857774dd80efc9fbc7002fa9a806d431fd05", "block": 76035786, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 14,
+        "lesson": 13,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 16,
+        "lessonsPassedAfter": 13,
+        "transactions": [
+          { "step": "put lesson 13 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x76bf9368d078a5ce367f00f41da22f8beb6ef3134ad302ccae3f39cbce95c9ac", "block": 76035809, "gasUsed": 66821 },
+          { "step": "tape out lesson 13's reference chip as chip 16, paying 0.0013 OKB", "hash": "0xd5a7e2826c5d4658dd1265060448636c713637a17a8ab83f667d39c495538614", "block": 76035811, "gasUsed": 4090038 },
+          { "step": "take lesson 13 off sale", "hash": "0x84b169aee4e1f7d1035ed5bb2c218eb90276381e18ebb0e394d3c19b440bad38", "block": 76035814, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 15,
+        "lesson": 14,
+        "move": "tape out the reference chip; it passed inside its own tape-out",
+        "chip": 17,
+        "lessonsPassedAfter": 14,
+        "transactions": [
+          { "step": "put lesson 14 on sale at the tape-out fee, 0.0013 OKB", "hash": "0x6609d5d62f47d94c1a93c6b0736b9ce3df887820ebc2d0f07e4f3445cdf4c914", "block": 76035841, "gasUsed": 66821 },
+          { "step": "tape out lesson 14's reference chip as chip 17, paying 0.0013 OKB", "hash": "0x431801a051b46ca5fa466c1bc5a880a11ce55b95228cdfc1b512177a60dfdb27", "block": 76035844, "gasUsed": 3134355 },
+          { "step": "take lesson 14 off sale", "hash": "0x84074145e64f974da2888c6298c5a52d354860d2dc7b77ffafd8dde723b75e66", "block": 76035846, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 16,
+        "lesson": 15,
+        "move": "tape out the reference chip; grading carried on in the next run",
+        "chip": 18,
+        "lessonsPassedAfter": 14,
+        "transactions": [
+          { "step": "put lesson 15 on sale at the tape-out fee, 0.0013 OKB", "hash": "0xaf9cc1557d76d7d5139b07ff25e509b2510398df5997ff633d81203090e704ea", "block": 76035869, "gasUsed": 66821 },
+          { "step": "tape out lesson 15's reference chip as chip 18, paying 0.0013 OKB", "hash": "0x6f9c9cc115c9e620639fc395ce2469441f5e570231d8eee2b009563666671989", "block": 76035872, "gasUsed": 708699 },
+          { "step": "take lesson 15 off sale", "hash": "0xdd45480b8983a40df59f5716280baac27daf5bb9638dc282b409d45f9ff776af", "block": 76035874, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 17,
+        "lesson": 15,
+        "move": "grade the reference chip; it passed",
+        "chip": 18,
+        "lessonsPassedAfter": 15,
+        "transactions": [
+          { "step": "grade chip 18, lesson 15's reference chip", "hash": "0xdf8bb8b49f90122591d94efc8f2b3caa3e78c97478a39d70ab46893f39f21e17", "block": 76035917, "gasUsed": 10327098 }
+        ]
+      },
+      {
+        "run": 18,
+        "lesson": 16,
+        "move": "tape out the reference chip; grading carried on in the next run",
+        "chip": 19,
+        "lessonsPassedAfter": 15,
+        "transactions": [
+          { "step": "put lesson 16 on sale at the tape-out fee, 0.0013 OKB", "hash": "0xfcb71bd73e7b5959c17eb7d9eed8c5a5f264178b89270bad1c62733d07364fe2", "block": 76035943, "gasUsed": 66821 },
+          { "step": "tape out lesson 16's reference chip as chip 19, paying 0.0013 OKB", "hash": "0x40bf673dd00b494ec57b0350bbd0c97f826bf435a6e05c2719a36a952e900c51", "block": 76035945, "gasUsed": 758833 },
+          { "step": "take lesson 16 off sale", "hash": "0x73e66fa0eee42b60096283182fcc6f359fb24de9a49c8ca36e94da12c1915d99", "block": 76035947, "gasUsed": 33478 }
+        ]
+      },
+      {
+        "run": 19,
+        "lesson": 16,
+        "move": "grade the reference chip; it passed",
+        "chip": 19,
+        "lessonsPassedAfter": 16,
+        "transactions": [
+          { "step": "grade chip 19, lesson 16's reference chip", "hash": "0xb73a25d1ce24195ce31ef0564f4dcb7fcfc667ad7971810e37f3a57663e45c04", "block": 76035977, "gasUsed": 35294645 }
+        ]
+      }
+    ],
+    "priceTransactions": [
+      { "step": "set lesson 1's price to 0.004 OKB", "hash": "0x134ce4bf00cb7710f362834133c107e90e5c39d836ba38473f94cef0cad446e5", "block": 76036034, "gasUsed": 66809 },
+      { "step": "set lesson 2's price to 0.004 OKB", "hash": "0x4b7bb192783598a916f0bc150f5914cd416cfc9ffe2b746599d38e797724d0c4", "block": 76036037, "gasUsed": 66809 },
+      { "step": "set lesson 3's price to 0.004 OKB", "hash": "0x12cf464473a10593261b1eead9623eb24070623131e09ab6b6a966fa9d51c9e3", "block": 76036040, "gasUsed": 66809 },
+      { "step": "set lesson 4's price to 0.004 OKB", "hash": "0x6f1b68b1a2cb9747c93f4fcf074cab2e4e3bd1d615cd8344acc4ab6300e45368", "block": 76036043, "gasUsed": 66809 },
+      { "step": "set lesson 5's price to 0.004 OKB", "hash": "0x57f62f1296bfb708d56b8fa03472af36f4c7bcb159e9c47707b343d32aa9c0e1", "block": 76036046, "gasUsed": 66809 },
+      { "step": "set lesson 6's price to 0.004 OKB", "hash": "0x06741d1eecdd0fea5ff5f6ecf3fcceceb0e2ff5bce3cc14c84927fd5b708882e", "block": 76036047, "gasUsed": 66809 },
+      { "step": "set lesson 7's price to 0.004 OKB", "hash": "0x763cc1c21938ae521f88adc29653246be6e6aaa695ff8b2e6cb906736e12888f", "block": 76036049, "gasUsed": 66809 },
+      { "step": "set lesson 8's price to 0.004 OKB", "hash": "0x79e6e41495d12581942efe8a740ee9c9baa4a0049339d092bec4d4f2a5914a89", "block": 76036052, "gasUsed": 66809 },
+      { "step": "set lesson 9's price to 0.004 OKB", "hash": "0x66897cd1b69b83b4920cd1d92433467c7fcaa5ce3ce00a95723d1902801b27fe", "block": 76036055, "gasUsed": 66809 },
+      { "step": "set lesson 10's price to 0.004 OKB", "hash": "0xaf92dbddedef4956d7a2a643be679342f060e3e6893833ddd980583e04db8a14", "block": 76036059, "gasUsed": 66809 },
+      { "step": "set lesson 11's price to 0.004 OKB", "hash": "0xaf1d4a79ff2a36f7df8abb571983553f78ff8384d3f090adaa09b488c51af4f2", "block": 76036062, "gasUsed": 66809 },
+      { "step": "set lesson 12's price to 0.004 OKB", "hash": "0x3b62996c535bf4cbc34ee423e34b7e9d5adf81372f86fc05c0188875d36030f6", "block": 76036064, "gasUsed": 66809 },
+      { "step": "set lesson 13's price to 0.004 OKB", "hash": "0xe766939cdcd2ec347e596571c196e53eb9b51f8a2da6760af7aca33d69d44d03", "block": 76036066, "gasUsed": 66809 },
+      { "step": "set lesson 14's price to 0.004 OKB", "hash": "0xc811d0fa11302602e626490a1156bb6a9e8dbdbad8e6e7da73e4a05b21a57ce2", "block": 76036068, "gasUsed": 66809 },
+      { "step": "set lesson 15's price to 0.004 OKB", "hash": "0x6300beb9e5621d88012d7c38924dce71a5d6134e0d565e130cd8d0b4d74a0256", "block": 76036070, "gasUsed": 66809 },
+      { "step": "set lesson 16's price to 0.004 OKB", "hash": "0xb47c5ca9350b537a9d2e8a54b420e767c4e9c2e8613b8aacd90420c5bd2fe197", "block": 76036072, "gasUsed": 66809 }
+    ],
+    "totals": {
+      "transactions": 92,
+      "deployTransactions": 25,
+      "seedTransactions": 51,
+      "priceTransactions": 16,
+      "gasUsed": 94596700,
+      "deployGasUsed": 19593137,
+      "seedGasUsed": 73934619,
+      "priceGasUsed": 1068944,
+      "readAtBlock": 76036577,
+      "deployerNonceAfter": 101,
+      "okbBefore": "0.025634951534",
+      "okbAfter": "0.002848420834",
+      "okbSpent": "0.0227865307",
+      "okbSpentOnGas": "0.0019865307",
+      "okbPaidAsTapeOutFees": "0.0208",
+      "bemBefore": "0.18009999",
+      "bemAfter": "0.00009819",
+      "bemSpent": "0.1800018",
+      "fabBemAfter": "0"
+    }
   }
 }
