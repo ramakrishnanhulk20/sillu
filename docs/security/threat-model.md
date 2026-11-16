@@ -561,4 +561,4 @@ What the tests do not cover is written at the top of each test file.
   every weekly scan.
 - A second reader went through this document and the code on 15 November, before deploy. A
   security audit with attack scripts against the deployed contracts is still to come.
-- The four course contracts are tested on a fork of X Layer mainnet and are not deployed yet.
+- The four course contracts went live on X Layer mainnet on 16 November, after the review above.

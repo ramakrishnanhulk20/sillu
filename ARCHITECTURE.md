@@ -4,11 +4,11 @@ Sillu (சில்லு, Tamil for "chip") teaches people who are new to TapeO
 lesson at a time. Every lesson ends in a circuit taped out on TapeOut on X Layer, checked on chain,
 and recorded against the wallet that made it.
 
-Status on 13 November 2026: `SilluTreasury` is live on X Layer mainnet. It created the Sillu
-processor, the first chip was taped out on it, and a contract ran that chip in one transaction
-(addresses below). `LessonBook`, `Fab`, `Grader` and `Credential` are written and tested on a fork
-of X Layer mainnet, where the reference chips of all 16 lessons pass through them end to end. They
-are not deployed yet, and the relay server is not built yet.
+Status on 16 November 2026: the whole course is live on X Layer mainnet. `SilluTreasury` created the
+Sillu processor on 13 November. On 16 November the `LessonBook`, `Credential`, `Grader` and `Fab` went
+live, the 16 lessons were added, a reference chip for every lesson was taped out through the Fab and
+passed the real Grader on chain, and every lesson went on sale at 0.004 OKB a chip. The free lessons
+open when the relay server exists; it is not built yet.
 
 ## 0. Live on X Layer mainnet (chain id 196)
 
@@ -19,6 +19,11 @@ are not deployed yet, and the relay server is not built yet.
 | Sillu processor, parts | `0x80a7EB72bC4E559c47304Efe6a0f6e73717df5Cb` |
 | EvalProbe (runs a chip from a contract and measures it) | `0x544469AD0f6E0655a1f3EffD47b0009d50F701B8` |
 | First chip | circuit 1 on the Sillu processor: a NOT gate from one NAND |
+| LessonBook | `0xDd0e0ae4aE5103D9aad41fc2a483FcC0eA98A668` |
+| Credential | `0x7488BcbFc997737129df58F6A929423df51EE454` |
+| Grader | `0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D` |
+| Fab | `0x223A525F6C129A56049e91f1469E41474a0E9528` |
+| Reference chips | circuits 4 to 19 on the Sillu processor, one per lesson; 19 is the Sillu-4 computer |
 
 `SilluTreasury` and `EvalProbe` are source-verified on Sourcify (exact match). They are not yet
 verified on the OKX explorer itself. Every transaction of the first run is listed in
@@ -31,6 +36,17 @@ cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "eval(uint256,bytes)(bytes)
 ```
 
 It answers `0x01`: NOT 0 is 1.
+
+Ask the Grader who passed lesson 16 with chip 19, then give the Sillu-4 computer one instruction,
+`LDI 1` (opcode 1, operand 1, packed as 0x09), from a cleared machine:
+
+```bash
+cast call 0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D "passedBy(uint256)(address)" 19 --rpc-url https://xlayerrpc.okx.com
+cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "step(uint256,bytes,bytes)(bytes,bytes)" 19 0x 0x09 --rpc-url https://xlayerrpc.okx.com
+```
+
+The first answers the address that made the chip. The second answers `0x1100` twice, the new
+memory and the outputs: program counter 1, accumulator 1, carry flag 0.
 
 ## 1. The pieces
 
@@ -166,10 +182,10 @@ stored: 90 chips, 32 of them reusing another chip, on 13 Nov 2026.
 
 ## 5. Interfaces
 
-`SilluTreasury` is live and final. The other four are the code in `packages/contracts/src`; they can
-still move until they are deployed, and this file moves with them.
+All five are live on X Layer and final: none can be upgraded, so these are their interfaces for good.
+The code is in `packages/contracts/src`.
 
-### SilluTreasury (live)
+### SilluTreasury
 
 ```solidity
 constructor(ICircuitFactory factory, address payout, string name, string symbol, string story, uint256 supply, uint256 mintPrice)
