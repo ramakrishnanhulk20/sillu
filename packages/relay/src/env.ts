@@ -5,5 +5,6 @@ import type { Sender } from "./sender";
 export interface RelayEnv {
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   SENDER: DurableObjectNamespace<Sender>;
+  IP_MINUTE_LIMIT: RateLimit;
   [setting: string]: unknown;
 }

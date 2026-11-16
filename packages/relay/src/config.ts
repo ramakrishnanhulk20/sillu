@@ -17,6 +17,8 @@ export interface Config {
     ipPerDay: number;
   };
   maxFeePerGas: bigint;
+  /** Seconds a design's deadline must lie ahead of the latest block, so it cannot expire in flight. */
+  minDeadlineMarginS: number;
 }
 
 /** What the sender needs: the chain settings and the key. Only the sender reads the key. */
@@ -96,6 +98,13 @@ const maxFee = z
   .transform((v) => parseGwei(v))
   .refine((v) => v > 0n && v <= parseGwei("100"), "gwei range");
 
+// Below 10 seconds a design can still expire between the simulation and the block that takes it.
+const margin = z
+  .string()
+  .refine((v) => /^[0-9]{1,4}$/.test(v) && Number(v) >= 10 && Number(v) <= 3600, "deadline margin")
+  .transform(Number)
+  .optional();
+
 const envSchema = z.object({
   FAB_ADDRESS: address,
   CHAIN_ID: z.string().regex(/^[1-9][0-9]{0,9}$/, "chain id").transform(Number),
@@ -108,6 +117,7 @@ const envSchema = z.object({
   RATE_ADDRESS_PER_DAY: count,
   RATE_IP_PER_DAY: count,
   MAX_FEE_GWEI: maxFee,
+  MIN_DEADLINE_MARGIN_S: margin,
 });
 
 const senderSchema = z.object({
@@ -144,7 +154,16 @@ export function loadConfig(env: Record<string, unknown>): Config {
       ipPerDay: e.RATE_IP_PER_DAY,
     },
     maxFeePerGas: e.MAX_FEE_GWEI,
+    minDeadlineMarginS: e.MIN_DEADLINE_MARGIN_S ?? 60,
   };
+}
+
+/**
+ * Whether free tape-outs are served at all. Only the exact string "true" opens the path: a missing,
+ * misspelt or differently written value keeps it shut.
+ */
+export function freePathOpen(env: Record<string, unknown>): boolean {
+  return env.FREE_PATH_OPEN === "true";
 }
 
 /**

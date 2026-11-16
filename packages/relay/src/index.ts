@@ -1,13 +1,13 @@
 import { privateKeyToAccount } from "viem/accounts";
 import type { Address, Hex } from "viem";
 import { chainClient, fabStatics, preCheck } from "./chain";
-import { loadConfig, loadSenderConfig, type Config } from "./config";
+import { freePathOpen, loadConfig, loadSenderConfig, type Config } from "./config";
 import type { RelayEnv } from "./env";
 import { RelayError, STATUS, toRelayError, withTimeout, type Code } from "./errors";
 import { logLine, type LogLine } from "./log";
 import { countParts } from "./netlist";
 import { verifyPrivy } from "./privy";
-import { clientIpKey, enforceRateLimits, hashSub } from "./ratelimit";
+import { clientIpKey, enforceIpMinuteLimit, enforceRateLimits, hashSub } from "./ratelimit";
 import { parseFreeTapeOut, readJsonBody, toWire } from "./schema";
 import { recoverLearner } from "./signature";
 
@@ -99,9 +99,11 @@ async function health(env: RelayEnv, cfg: Config): Promise<void> {
 
 export default {
   /**
-   * POST /v1/free-tape-out: checks the origin, the body, both Privy tokens, the signature, the rate
-   * limits and the chain, then has the sender tape out and waits for the receipt. 200 with the
-   * transaction hash and chip id, or a fixed error code.
+   * POST /v1/free-tape-out: 503 FREE_PATH_CLOSED unless FREE_PATH_OPEN is exactly "true", before
+   * anything else is read or asked. Then the per-address minute limit, the origin, the body, both
+   * Privy tokens, the signature, the exact rate limits and the chain, then the sender tapes out and
+   * waits for the receipt. 200 with the transaction hash and chip id, or a fixed error code.
+   * Every other route passes the per-address minute limit first too.
    * GET /v1/health: 200 only when the settings are valid, the RPC answers on the right chain and
    * both Durable Objects answer. OPTIONS: preflight for allowed origins only. Anything else: 404.
    */
@@ -123,7 +125,17 @@ export default {
 
     let cfg: Config | undefined;
     try {
+      if (request.method === "POST" && path === FREE_TAPE_OUT && !freePathOpen(env)) {
+        // Only to give a browser on an allowed origin a readable answer; a bad setting is no reason here.
+        try {
+          cfg = loadConfig(env);
+        } catch {
+          cfg = undefined;
+        }
+        throw new RelayError("FREE_PATH_CLOSED");
+      }
       cfg = loadConfig(env);
+      await enforceIpMinuteLimit(env, request.headers.get("cf-connecting-ip"));
       const known = path === FREE_TAPE_OUT || path === HEALTH;
       if (request.method === "OPTIONS" && known) {
         if (origin === null || !cfg.allowedOrigins.has(origin)) throw new RelayError("FORBIDDEN_ORIGIN");

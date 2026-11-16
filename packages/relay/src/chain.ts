@@ -119,8 +119,9 @@ export async function fabStatics(cfg: Config): Promise<FabStatics> {
 /**
  * Checks, in one read at the latest block, everything the Fab will check that the relay can know in
  * advance: the lesson is free, we are the Fab's relay, the nonce is the learner's next, tries are
- * left, the deadline is ahead of the chain's clock, the day's cap has room, both floats cover this
- * chip, and the relay can pay the most gas a tape-out may take. Nothing is sent from here.
+ * left, the deadline is at least the configured margin ahead of the chain's clock, the day's cap has
+ * room, both floats cover this chip, and the relay can pay the most gas a tape-out may take. Nothing
+ * is sent from here.
  * @throws RelayError NOT_FREE, UNAVAILABLE ("relay_not_set"), STALE_NONCE, NO_TRIES_LEFT, EXPIRED,
  *         DAILY_CAP, FLOAT_EMPTY, or UNAVAILABLE ("rpc") when the chain cannot be read.
  */
@@ -158,7 +159,9 @@ export async function preCheck(cfg: Config, fs: FabStatics, design: Design, rela
   if (getAddress(fabRelay) !== relay) throw new RelayError("UNAVAILABLE", "relay_not_set");
   if (used !== design.nonce) throw new RelayError("STALE_NONCE");
   if (left === 0n) throw new RelayError("NO_TRIES_LEFT");
-  if (design.deadline <= now) throw new RelayError("EXPIRED");
+  // The Fab checks the deadline against the block that takes the transaction, which comes after the
+  // one simulated on. A deadline inside the margin could pass here and revert there, at our cost.
+  if (design.deadline < now + BigInt(cfg.minDeadlineMarginS)) throw new RelayError("EXPIRED");
   // The Fab's own rule: the count resets when the UTC day, in days since 1970, moves on.
   const today = now / 86_400n;
   const made = today === freeDay ? chipsToday : 0n;

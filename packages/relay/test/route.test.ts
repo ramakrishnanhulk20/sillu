@@ -1,5 +1,7 @@
 // Covers the Worker end to end against a stand-in for Privy and a fake chain: one test for every
-// refusal the relay makes, the success path, the health check and the log line. Does not cover real
+// refusal the relay makes, the success path, the health check, the free-path switch, the per-address
+// minute limit and the log line. The minute limit here is miniflare's stand-in for Cloudflare's
+// binding, which is exact; the real one is approximate and per location. Does not cover real
 // Privy tokens, a real chain or Cloudflare's own network (CF-Connecting-IP is set by the test here,
 // by Cloudflare in production): the fork test runs the success path against a real Fab.
 import { env, exports } from "cloudflare:workers";
@@ -10,7 +12,7 @@ import type { RelayEnv } from "../src/env";
 import worker from "../src/index";
 import { privyJwksUrl } from "../src/privy";
 import { FakeChain, FAB } from "./helpers/chain";
-import { hang, json, routeFetch, type Handler } from "./helpers/fetch";
+import { calls, hang, json, routeFetch, type Handler } from "./helpers/fetch";
 import { fakePrivy, type FakePrivy } from "./helpers/privy";
 import { AND_GATE, freeBody, freeHeaders, freeRequest, newLearner, ORIGIN, RELAY_URL, type FreeRequestOptions } from "./helpers/request";
 
@@ -222,6 +224,16 @@ describe("POST /v1/free-tape-out refuses", () => {
     nothingSent();
   });
 
+  it("a deadline less than the margin ahead of the latest block, and takes one exactly at it", async () => {
+    await refused(await freeRequest(opts({ deadline: chain.now + 59n })), 403, "EXPIRED", undefined, "expired");
+    nothingSent();
+    expect((await call(await freeRequest(opts({ deadline: chain.now + 60n })))).status).toBe(200);
+    const wide = { MIN_DEADLINE_MARGIN_S: "300" };
+    await refused(await freeRequest(opts({ deadline: chain.now + 299n })), 403, "EXPIRED", wide, "expired");
+    expect((await call(await freeRequest(opts({ deadline: chain.now + 300n })), wide)).status).toBe(200);
+    expect(chain.sent).toHaveLength(2);
+  });
+
   it("an expired deadline", async () => {
     await refused(await freeRequest(opts({ deadline: chain.now - 1n })), 403, "EXPIRED");
     nothingSent();
@@ -270,6 +282,73 @@ describe("POST /v1/free-tape-out refuses", () => {
     const o = opts();
     const body = { ...(await freeBody(o)), netlist: "0xzz" };
     await refused(new Request(RELAY_URL, { method: "POST", headers: await freeHeaders(o), body: JSON.stringify(body) }), 400, "BAD_REQUEST");
+  });
+});
+
+describe("the free-path switch", () => {
+  it("refuses every free tape-out unless it is exactly true, before reading the body or asking anything", async () => {
+    for (const value of [undefined, "", "false", "TRUE", "True", "1", "yes", " true", "true "]) {
+      routes();
+      const o = opts();
+      const request = new Request(RELAY_URL, { method: "POST", headers: await freeHeaders(o), body: "this is not JSON" });
+      const r = await refused(request, 503, "FREE_PATH_CLOSED", { FREE_PATH_OPEN: value }, "free_path_closed");
+      expect(request.bodyUsed).toBe(false);
+      expect(calls).toEqual([]);
+      expect(r.res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    }
+    expect(chain.methods).toEqual([]);
+    nothingSent();
+  });
+
+  it("leaves health and every other route as they were", async () => {
+    const closed = { FREE_PATH_OPEN: "false" };
+    expect((await call(new Request("https://relay.test/v1/health"), closed)).status).toBe(200);
+    await refused(new Request("https://relay.test/v1/free-tape-out"), 404, "NOT_FOUND", closed);
+  });
+});
+
+describe("the per-address minute limit", () => {
+  it("refuses an address with RATE_LIMITED after sixty requests in a minute, on every route, before any sign-in", async () => {
+    const ip = "192.0.2.77";
+    const answers: Called[] = [];
+    for (let i = 0; i < 130; i++) {
+      const r = await call(new Request("https://relay.test/v1/health", { headers: { "cf-connecting-ip": ip } }));
+      answers.push(r);
+      if (r.status !== 200) break;
+    }
+    const first = answers.length - 1;
+    // The stand-in's windows are aligned to the minute, so one may roll over during the run.
+    expect(first).toBeGreaterThanOrEqual(60);
+    expect(first).toBeLessThanOrEqual(120);
+    expect(answers[first]).toMatchObject({ status: 429, body: { error: "RATE_LIMITED" }, reason: "limit:ip_minute" });
+
+    routes();
+    const before = chain.methods.length;
+    await refused(await freeRequest(opts({ ip, noTokens: true })), 429, "RATE_LIMITED", undefined, "limit:ip_minute");
+    await refused(await freeRequest(opts({ ip: "::ffff:192.0.2.77" })), 429, "RATE_LIMITED", undefined, "limit:ip_minute");
+    expect(calls).toEqual([]);
+    expect(chain.methods.length).toBe(before);
+    expect((await call(new Request("https://relay.test/v1/health", { headers: { "cf-connecting-ip": "192.0.2.78" } }))).status).toBe(200);
+  });
+
+  it("counts one IPv6 /64 as one address", async () => {
+    let first = -1;
+    for (let i = 0; i < 130 && first < 0; i++) {
+      const ip = `2001:db8:61:1:${(i % 7).toString(16)}::${i.toString(16)}`;
+      const r = await call(new Request("https://relay.test/v1/health", { headers: { "cf-connecting-ip": ip } }));
+      if (r.status === 429) first = i;
+    }
+    expect(first).toBeGreaterThanOrEqual(60);
+    expect(first).toBeLessThanOrEqual(120);
+  });
+
+  it("refuses with UNAVAILABLE when the limit cannot be asked, or gives no clear answer", async () => {
+    const broken = [{ limit: () => Promise.reject(new Error("binding down")) }, { limit: () => Promise.resolve({}) }, { limit: () => Promise.resolve(null) }, {}];
+    for (const IP_MINUTE_LIMIT of broken) {
+      await refused(new Request("https://relay.test/v1/health"), 503, "UNAVAILABLE", { IP_MINUTE_LIMIT }, "ip_limit");
+      await refused(await freeRequest(opts()), 503, "UNAVAILABLE", { IP_MINUTE_LIMIT }, "ip_limit");
+    }
+    expect(chain.methods).toEqual([]);
   });
 });
 

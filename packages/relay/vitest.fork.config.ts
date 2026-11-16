@@ -1,18 +1,13 @@
-import { readFileSync } from "node:fs";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
-// The relay's real key, from the git-ignored .dev.vars, because the fork's Fab names its address as
-// the relay. It goes straight into the Worker's bindings and is never printed.
-function devVar(name: string): string {
-  const text = readFileSync(new URL("./.dev.vars", import.meta.url), "utf8");
-  const line = text.split(/\r?\n/).find((l) => l.startsWith(`${name}=`));
-  if (line === undefined) throw new Error(`${name} is missing from .dev.vars`);
-  return line.slice(name.length + 1).trim();
-}
-
-const relayKey = devVar("RELAY_PRIVATE_KEY");
+// A throwaway relay key made fresh for each run and never written down: the fork test has the fork's
+// Fab name its address as the relay. The production key lives only in Cloudflare's secret store.
+const relayKey = generatePrivateKey();
+// wrangler.jsonc requires this secret, and the plugin looks for it in the environment first: the
+// throwaway goes there too, so nothing suggests putting a key in .dev.vars or .env.
+process.env.RELAY_PRIVATE_KEY = relayKey;
 
 export default defineConfig({
   plugins: [
@@ -20,6 +15,7 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: {
+          FREE_PATH_OPEN: "true",
           FAB_ADDRESS: "0x223A525F6C129A56049e91f1469E41474a0E9528",
           CHAIN_ID: "196",
           RPC_URLS: process.env.FORK_RPC_URL ?? "http://127.0.0.1:8546",
@@ -33,7 +29,7 @@ export default defineConfig({
           RATE_IP_PER_DAY: "40",
           MAX_FEE_GWEI: "0.05",
           RELAY_PRIVATE_KEY: relayKey,
-          FORK_RELAY_ADDRESS: privateKeyToAccount(relayKey as `0x${string}`).address,
+          FORK_RELAY_ADDRESS: privateKeyToAccount(relayKey).address,
         },
       },
     }),
@@ -43,6 +39,6 @@ export default defineConfig({
     // The PROOF lines are the point of this run, so they print even when the test passes.
     silent: false,
     testTimeout: 300_000,
-    hookTimeout: 120_000,
+    hookTimeout: 180_000,
   },
 });

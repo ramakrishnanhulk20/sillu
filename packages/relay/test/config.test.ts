@@ -2,7 +2,7 @@
 // cover how the route answers a bad setting (route.test.ts) or the values Cloudflare really holds.
 import { describe, expect, it } from "vitest";
 import { generatePrivateKey } from "viem/accounts";
-import { loadConfig, loadSenderConfig } from "../src/config";
+import { freePathOpen, loadConfig, loadSenderConfig } from "../src/config";
 import { RelayError } from "../src/errors";
 
 const good: Record<string, string> = {
@@ -39,6 +39,13 @@ describe("loadConfig", () => {
     expect(c.maxFeePerGas).toBe(50_000_000n);
     expect(c.limits).toEqual({ identityPerDay: 12, identityPerMinute: 3, addressPerDay: 12, ipPerDay: 40 });
     expect(c.privyVerificationKey).toBeUndefined();
+    expect(c.minDeadlineMarginS).toBe(60);
+  });
+
+  it("reads the deadline margin, from 10 seconds to an hour", () => {
+    expect(loadConfig({ ...good, MIN_DEADLINE_MARGIN_S: "120" }).minDeadlineMarginS).toBe(120);
+    expect(loadConfig({ ...good, MIN_DEADLINE_MARGIN_S: "10" }).minDeadlineMarginS).toBe(10);
+    for (const v of ["0", "9", "3601", "60s", "-60", "1e2", " 60", ""]) refuses({ ...good, MIN_DEADLINE_MARGIN_S: v });
   });
 
   it("refuses when any setting is missing", () => {
@@ -84,6 +91,15 @@ describe("loadConfig", () => {
 
   it("allows plain http only on this machine", () => {
     expect(loadConfig({ ...good, RPC_URLS: "http://127.0.0.1:8546" }).rpcUrls).toEqual(["http://127.0.0.1:8546"]);
+  });
+});
+
+describe("freePathOpen", () => {
+  it("opens only on the exact string true", () => {
+    expect(freePathOpen({ FREE_PATH_OPEN: "true" })).toBe(true);
+    for (const v of [undefined, null, true, "", "false", "TRUE", "True", "1", "yes", " true", "true\n"]) {
+      expect(freePathOpen({ FREE_PATH_OPEN: v })).toBe(false);
+    }
   });
 });
 

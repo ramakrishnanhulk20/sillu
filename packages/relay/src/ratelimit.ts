@@ -80,6 +80,33 @@ export function clientIpKey(header: string | null): string {
   return `ip6:${parts.join(":")}::/64`;
 }
 
+/**
+ * The outer limit: Cloudflare's rate-limit binding, at most 60 requests a minute per client address
+ * (IPv6 per /64), on every route, before any sign-in check or outside call. It is approximate and
+ * counted per Cloudflare location, which is enough to keep anonymous traffic from costing RPC calls
+ * and key-list fetches; the exact limits per identity, wallet and address are the RateLimiter's. An
+ * address that cannot be read shares one counter, so leaving the header out buys no extra room.
+ * @throws RelayError RATE_LIMITED ("limit:ip_minute") over the limit; UNAVAILABLE ("ip_limit") when
+ *         the binding is missing, fails, gives no clear answer or takes longer than three seconds.
+ */
+export async function enforceIpMinuteLimit(env: RelayEnv, header: string | null): Promise<void> {
+  let key: string;
+  try {
+    key = clientIpKey(header);
+  } catch {
+    key = "unreadable";
+  }
+  let outcome: unknown;
+  try {
+    outcome = await withTimeout(Promise.resolve(env.IP_MINUTE_LIMIT.limit({ key })), STORE_TIMEOUT_MS, "ip_limit");
+  } catch {
+    throw new RelayError("UNAVAILABLE", "ip_limit");
+  }
+  const success = (outcome as { success?: unknown } | null)?.success;
+  if (typeof success !== "boolean") throw new RelayError("UNAVAILABLE", "ip_limit");
+  if (!success) throw new RelayError("RATE_LIMITED", "limit:ip_minute");
+}
+
 /** A short, stable stand-in for a Privy user id, for counter keys and log lines. */
 export async function hashSub(sub: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub)));

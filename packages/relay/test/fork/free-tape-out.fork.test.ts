@@ -1,11 +1,13 @@
 // The free path end to end, through the real Worker and its Durable Objects, against the live Fab,
 // Grader, Credential and TapeOut processor on a local anvil fork of X Layer mainnet (chain id 196 kept,
-// so the Fab's signing domain is the real one). Run with scripts/fork-e2e.sh (from packages/relay), which starts the
-// fork, opens the free path on it and stops it again. Does not cover real Privy tokens (a stand-in key
-// signs them), Cloudflare's network, or X Layer's own sequencer: anvil mines each transaction at once.
+// so the Fab's signing domain is the real one). Run with scripts/fork-e2e.sh (from packages/relay),
+// which starts the fork and stops it again. Before anything else this file checks the node is anvil on
+// this machine with chain id 196, then has the fork's operator name this run's throwaway relay key and
+// fill the floats, on the fork only. Does not cover real Privy tokens (a stand-in key signs them),
+// Cloudflare's network, or X Layer's own sequencer: anvil mines each transaction at once.
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, it } from "vitest";
-import { createPublicClient, defineChain, getAddress, hashTypedData, http, keccak256, parseAbi, type Address, type Hex } from "viem";
+import { createPublicClient, defineChain, encodeFunctionData, erc20Abi, getAddress, hashTypedData, http, keccak256, parseAbi, toHex, type Address, type Hex } from "viem";
 import { fabAbi } from "../../src/abi/fab";
 import { privyJwksUrl } from "../../src/privy";
 import { DESIGN_TYPES } from "../../src/signature";
@@ -18,6 +20,11 @@ const FAB: Address = "0x223A525F6C129A56049e91f1469E41474a0E9528";
 const GRADER: Address = "0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D";
 const CIRCUITS: Address = "0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4";
 const CREDENTIAL: Address = "0x7488BcbFc997737129df58F6A929423df51EE454";
+const BEM: Address = "0x60e62Efa9405d6873C5deaBD4E6CC91c25363952";
+/** An address holding BEM on mainnet. Impersonated on the fork only, to fill the Fab's BEM float. */
+const BEM_HOLDER: Address = "0x571d447f4f24688ec35ccf07f1d6993655f6af15";
+/** The production relays, retired and current. This run's throwaway key must be neither. */
+const PRODUCTION_RELAYS: Address[] = ["0x8Bc0b3Fd444F31b351D90c8f3Af5d71A04e4f57c", "0x0DfB6b2f8De9F28d90798381C34076450cb09114"];
 const viewAbi = parseAbi([
   "function ownerOf(uint256) view returns (address)",
   "function passedBy(uint256) view returns (address)",
@@ -32,10 +39,49 @@ const fork = createPublicClient({
 });
 let privy: FakePrivy;
 
+let rpcId = 0;
+async function rpc<T>(method: string, params: unknown[] = []): Promise<T> {
+  const res = await realFetch(e.RPC_URLS, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
+  });
+  const body = (await res.json()) as { result?: T; error?: { message: string } };
+  if (body.error !== undefined) throw new Error(`${method}: ${body.error.message}`);
+  return body.result as T;
+}
+
+/** Sends a transaction from an impersonated account on the fork and requires it to succeed. */
+async function sendAs(from: Address, to: Address, data: Hex, value = 0n): Promise<void> {
+  await rpc("anvil_impersonateAccount", [from]);
+  const hash = await rpc<Hex>("eth_sendTransaction", [{ from, to, data, value: toHex(value) }]);
+  const receipt = await fork.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  if (receipt.status !== "success") throw new Error("a fork set-up transaction failed");
+}
+
 beforeAll(async () => {
+  // The scope check: only a local anvil with chain id 196 is ever sent anything.
+  expect(["127.0.0.1", "localhost"]).toContain(new URL(e.RPC_URLS).hostname);
+  expect((await rpc<string>("web3_clientVersion")).toLowerCase().startsWith("anvil")).toBe(true);
+  expect(await rpc<string>("eth_chainId")).toBe("0xc4");
+  const relay = getAddress(e.FORK_RELAY_ADDRESS);
+  expect(PRODUCTION_RELAYS.map((a) => getAddress(a))).not.toContain(relay);
+
   privy = await fakePrivy("sillu-fork-app");
   routeFetch({ [privyJwksUrl(privy.appId)]: () => json(privy.jwks), [new URL(e.RPC_URLS).href]: (_u, r) => realFetch(r) });
-  expect(await fork.getChainId()).toBe(196);
+
+  const operator = await fork.readContract({ address: FAB, abi: parseAbi(["function owner() view returns (address)"]), functionName: "owner" });
+  await rpc("anvil_setBalance", [operator, toHex(10n ** 19n)]);
+  await rpc("anvil_setBalance", [BEM_HOLDER, toHex(10n ** 18n)]);
+  // 0.01 OKB for the throwaway relay's gas.
+  await rpc("anvil_setBalance", [relay, toHex(10n ** 16n)]);
+  await sendAs(operator, FAB, encodeFunctionData({ abi: fabAbi, functionName: "setRelay", args: [relay] }));
+  await sendAs(operator, FAB, encodeFunctionData({ abi: fabAbi, functionName: "setDailyFreeCap", args: [10n] }));
+  await sendAs(operator, FAB, encodeFunctionData({ abi: fabAbi, functionName: "fundOkbFloat" }), 10n ** 16n);
+  await sendAs(BEM_HOLDER, BEM, encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [FAB, 10_000_000n] }));
+  const okbFloat = await fork.readContract({ address: FAB, abi: fabAbi, functionName: "okbFloat" });
+  const bemFloat = await fork.readContract({ address: BEM, abi: erc20Abi, functionName: "balanceOf", args: [FAB] });
+  console.log(`SETUP on the fork: relay ${relay} (throwaway), daily cap 10, OKB float ${okbFloat}, BEM float ${bemFloat}`);
 });
 
 const post = async (o: FreeRequestOptions) => {

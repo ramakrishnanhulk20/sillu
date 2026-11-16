@@ -10,21 +10,35 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter", "Sender"] }],
-  // RELAY_PRIVATE_KEY is a secret (wrangler secret put RELAY_PRIVATE_KEY) and never appears here.
+  // The outer limit, checked on every route before any sign-in or outside call: 60 requests a minute
+  // per client address. Cloudflare's own binding, approximate and counted per location, which is
+  // enough for this layer. The exact limits per identity, wallet and address are the RateLimiter's.
+  "ratelimits": [{ "name": "IP_MINUTE_LIMIT", "namespace_id": "19601", "simple": { "limit": 60, "period": 60 } }],
+  // RELAY_PRIVATE_KEY is a secret, set only with wrangler secret put and kept on no machine. Declaring
+  // it here makes a deploy refuse while it is unset, and makes local dev take only this secret and the
+  // vars below from the environment, so nothing else in .env or the shell becomes a binding.
+  "secrets": { "required": ["RELAY_PRIVATE_KEY"] },
   "vars": {
+    // What keeps the free path closed: this switch, and on chain the Fab itself, which serves no free
+    // tape-out while it names no relay, its daily cap is zero or its floats are empty. Only the exact
+    // value "true" opens it: every free tape-out is refused with FREE_PATH_CLOSED before anything else.
+    "FREE_PATH_OPEN": "false",
     "FAB_ADDRESS": "0x223A525F6C129A56049e91f1469E41474a0E9528",
     "CHAIN_ID": "196",
     "RPC_URLS": "https://xlayerrpc.okx.com,https://rpc.xlayer.tech",
     // A Privy app id is public by design: it ships in every page of the site, so it may sit here.
     "PRIVY_APP_ID": "cmwixqnlr01ye0hlesc0sxei0",
-    // Closed until the site exists. The .invalid top-level domain is reserved and can never be a real
-    // origin, so the settings check passes and /v1/health answers, while every free tape-out is
-    // refused with FORBIDDEN_ORIGIN. Replace it with the site's exact origin to open the free path.
+    // The origin list protects browsers only: a script can write any Origin header it likes. Until the
+    // site exists it holds the reserved .invalid domain, which no browser can send. Replace it with the
+    // site's exact origin when the free path opens.
     "ALLOWED_ORIGINS": "https://sillu.invalid",
     "RATE_IDENTITY_PER_DAY": "12",
     "RATE_IDENTITY_PER_MINUTE": "3",
     "RATE_ADDRESS_PER_DAY": "12",
     "RATE_IP_PER_DAY": "40",
-    "MAX_FEE_GWEI": "0.05"
+    "MAX_FEE_GWEI": "0.05",
+    // A design's deadline must be at least this many seconds ahead of the latest block, so it cannot
+    // pass the simulation and then expire before the block that takes it.
+    "MIN_DEADLINE_MARGIN_S": "60"
   }
 }
