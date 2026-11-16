@@ -506,7 +506,8 @@ Off chain:
 
 Code paths are under `packages/contracts/src`. Tests are under `packages/contracts/test` and run
 against a fork of X Layer mainnet with `forge test --fork-url https://xlayerrpc.okx.com`. The
-relay, tutor and web invariants (R, H, W) have no code yet and are not in this table. O2 is a
+tutor and web invariants (H, W) have no code yet and are not in this table. The relay's tests run
+with `npm test` in `packages/relay`, and its end-to-end test against a fork with `bash scripts/fork-e2e.sh`. O2 is a
 duty of the docs page, not of a contract.
 
 | Id | Upheld in | Shown by |
@@ -548,6 +549,13 @@ duty of the docs page, not of a contract.
 | M6 | `Fab._buyParts`, `setMaxBemPerChip` | `test_TapeOut_RefusesABemCostAboveTheCeiling`, `test_TapeOut_AFeeThatJumpsIsStoppedByTheCeiling` |
 | T1 | `SilluTreasury` constructor | `test_Supply_CannotBeBoughtOut`, `test_ZeroPriceProcessor_IsExhaustedForOneProtocolFee` |
 | O1 | The constructors of `Grader` and `Fab` check each other's addresses and store them for good | `test_Wiring_IsFixedAndPointsAtTheSilluProcessor`, `test_Constructor_RefusesAGraderThatNamesAnotherFab`, `test_Constructor_RefusesACredentialThatNamesAnotherGrader` |
+| R1 | `packages/relay/src/signature.ts` `recoverLearner`; `chain.ts` `fabStatics` (the domain read from the Fab); `ratelimit.ts` `enforceRateLimits`, `clientIpKey`, `RateLimiter.hit` | `packages/relay/test`: `signature.test.ts`, `ratelimit.test.ts`, `route.test.ts` |
+| R2 | `privy.ts` `verifyPrivy` (both tokens, same user), `linkedWallets`; `signature.ts` `recoverLearner` | `privy.test.ts`, `route.test.ts` |
+| R3 | `sender.ts` `Sender.sendNow`: simulated at the latest block from the relay address, one queue for every send | `sender.test.ts`; `test/fork/free-tape-out.fork.test.ts` (a replay is refused with no transaction sent) |
+| R4 | On chain: `Fab.tapeOutSponsored`, `_countFreeChip`. Off chain: the sender's gas and fee caps | `Fab.fork.t.sol` free-path tests; `sender.test.ts` |
+| R5 | `ratelimit.ts` (store error or slow), `privy.ts` `classify` (key list down), `chain.ts` (timeouts, no retries), `schema.ts` `readJsonBody` (8 KB counted while streaming) | `route.test.ts`, `privy.test.ts`, `schema.test.ts` |
+| R6 | `sender.ts` only ever encodes `tapeOutSponsored`; the relay has no grading call; `Fab.setFree` refuses a sampled lesson | `test_SetFree_RefusesALessonThatSamplesItsRuns` |
+| R7 | `errors.ts` `toRelayError`; `index.ts` `respond`, `refuse` (the body is only a fixed code); `log.ts` `logLine` | `route.test.ts` ("the log line") |
 | O2 | `LessonBook.renounceOwnership` and `Fab.renounceOwnership` revert | `LessonBook.t.sol`: `test_RenounceOwnership_IsDisabled`; `Fab.fork.t.sol`: `test_RenounceOwnership_IsDisabled` |
 
 What the tests do not cover is written at the top of each test file.

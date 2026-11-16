@@ -98,6 +98,21 @@ The relay server exists only for the free lessons. It checks who is asking, then
 learner's signed design and pays the gas. It holds no power over results: it cannot name a chip's
 maker, pass a chip, or move the float. The paid path does not touch it.
 
+The relay is a Cloudflare Worker in `packages/relay`, built and tested, not yet deployed. Learners
+sign in through Privy (Google or email), which gives them a wallet in the browser. For each request
+the relay checks the Privy access and identity tokens against Privy's published keys, recovers the
+signer of the design under the domain read from the Fab, requires that signer to be a wallet of the
+signed-in learner, counts the request per learner, per wallet and per network address in Cloudflare
+Durable Objects, checks every condition the Fab will check, simulates the call, and only then sends
+it from its own wallet, one transaction at a time. Any failure answers a fixed code and sends
+nothing. Its own wallet is `0x8Bc0b3Fd444F31b351D90c8f3Af5d71A04e4f57c`; the Fab will name it with
+`setRelay` when it goes live.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /v1/free-tape-out` | Headers `Authorization: Bearer <Privy access token>` and `privy-id-token`. Body `{ design, signature, netlist }`. Answers `{ txHash, circuitId }` once mined, or `{ error: CODE }` |
+| `GET /v1/health` | 200 when the RPC and both Durable Objects answer |
+
 ## 2. One lesson, end to end
 
 A new learner, signed in with Google, passes the first lesson without holding any coin.
