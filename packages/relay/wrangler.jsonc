@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sillu-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-13",
+  "durable_objects": {
+    "bindings": [
+      { "name": "RATE_LIMITER", "class_name": "RateLimiter" },
+      { "name": "SENDER", "class_name": "Sender" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter", "Sender"] }],
+  // PRIVY_APP_ID and ALLOWED_ORIGINS are left empty on purpose: the relay refuses every request with
+  // UNAVAILABLE until both are set in the dashboard or in .dev.vars. RELAY_PRIVATE_KEY is a secret
+  // (wrangler secret put RELAY_PRIVATE_KEY) and never appears here.
+  "vars": {
+    "FAB_ADDRESS": "0x223A525F6C129A56049e91f1469E41474a0E9528",
+    "CHAIN_ID": "196",
+    "RPC_URLS": "https://xlayerrpc.okx.com,https://rpc.xlayer.tech",
+    "PRIVY_APP_ID": "",
+    "ALLOWED_ORIGINS": "",
+    "RATE_IDENTITY_PER_DAY": "12",
+    "RATE_IDENTITY_PER_MINUTE": "3",
+    "RATE_ADDRESS_PER_DAY": "12",
+    "RATE_IP_PER_DAY": "40",
+    "MAX_FEE_GWEI": "0.05"
+  }
+}

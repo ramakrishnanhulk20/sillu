@@ -1,0 +1,28 @@
+{
+  "name": "@sillu/relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sillu's free-lesson relay: checks who is asking and what they signed, then sends the tape-out and pays the gas.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:fork": "vitest run --config vitest.fork.config.ts",
+    "typecheck": "wrangler types src/worker-configuration.d.ts && tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
+    "types": "wrangler types src/worker-configuration.d.ts",
+    "dev": "wrangler dev",
+    "deploy:dry": "wrangler deploy --dry-run --outdir dist"
+  },
+  "dependencies": {
+    "ipaddr.js": "2.5.0",
+    "jose": "6.2.17",
+    "viem": "2.57.20",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.8.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0",
+    "wrangler": "4.162.0"
+  }
+}
