@@ -1,18 +1,42 @@
 # Sillu threat model
 
-Revision 4, 15 November 2026. Revision 1 was written on 2 November, before any contract code, from a
+Revision 5, 16 November 2026. Revision 1 was written on 2 November, before any contract code, from a
 plain description of what the system does with security left out on purpose. Method: the threat
 model pass from the Monad Foundation's article on writing secure code with LLMs. Revision 2 followed
 a change in TapeOut itself and four design decisions. Revision 3 followed the contract code and added
 section D, which says where each contract invariant is upheld and which test shows it. Revision 4
-follows the first independent review of the code and of this document, before any of the four
-course contracts was deployed.
+followed the first independent review of the code and of this document, before any of the four
+course contracts was deployed. Revision 5 follows a security self-audit that attacked the live
+contracts and the relay on forks of X Layer.
 
 Section C is the definition of done. Every change to a contract or the server names the invariant
 ids it touches and the file and function that upholds each one. Ids are never reused: a removed
 invariant keeps its number and says why it went.
 
 The system this describes is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
+## What changed since revision 4
+
+A security self-audit on 16 November ran 128 attacks against the live course contracts and the relay,
+on forks of X Layer mainnet: 107 were refused, 15 carried out a limit this document already names and
+stayed inside it, and 6 found five gaps. No attack produced a credential without the work or moved
+money anywhere but the payout wallet. The attacks are kept as tests in
+`packages/contracts/test/attack` and `packages/relay/test/attack`.
+
+1. O3 is new: the deploy key does not stay the operator. Both contracts were offered to the payout
+   wallet the same day; until that wallet accepts, the only allowed state is that offer.
+2. R3 gains a margin: the relay refuses a design whose deadline is less than 60 seconds ahead of the
+   chain's clock. A deadline one second ahead passed simulation and reverted when mined, at the
+   relay's cost.
+3. R8 is new: the relay holds a switch that refuses every free tape-out before anything else. An
+   origin list protects browsers only, and a script can send any origin.
+4. R7 is restated: the relay key was on the development machine and is now only in the host's secret
+   store, rotated before it was ever named on chain.
+5. R9 is new: a limit per client address before any sign-in check, on every route.
+6. G17 is restated for the 4-bit register lesson: its dearest chip found so far leaves a margin of
+   1.48, not 1.5. The lesson is live and cannot change; the chip still passes on its allowance.
+7. Three non-goals are added: a design belongs to its first chip submitted, passed or not; the daily
+   cap counts a UTC day; the relay never replaces a transaction stuck below the fee ceiling.
 
 ## What changed since revision 3
 
@@ -305,8 +329,8 @@ Off chain:
   never holds a record.
 - G16. Grading in pieces gives the same result as grading in one call. Progress only moves
   forward, the order of tests is fixed by the seed, and anyone may send the next piece.
-- G17. Every lesson's gas allowance per beat is at least one and a half times the cost of the
-  dearest chip the lesson's limits allow, run cold (every account it touches unread before), so
+- G17. Every lesson's gas allowance per beat is at least one and a half times (1.48 for the 4-bit
+  register lesson, whose data is live) the cost of the dearest chip the lesson's limits allow, run cold (every account it touches unread before), so
   that the allowance never decides the result for a correct chip. Shown by one measured test per
   lesson over several shapes: long chains of gates, the deepest nesting, the widest reuse, reused
   chips with the widest pins in the course, and all memory at the bottom of the deepest nesting.
@@ -379,7 +403,9 @@ Off chain:
   identity from a verified access token, and on the client address the platform sets, with IPv6
   grouped by /64.
 - R2. An identity can ask for a free tape-out only for a wallet linked to it.
-- R3. The relay never broadcasts a transaction that fails simulation at the latest block.
+- R3. The relay never broadcasts a transaction that fails simulation at the latest block, nor one
+  whose signed deadline is less than 60 seconds ahead of the chain's clock, so that it cannot pass
+  simulation and expire before it is mined.
 - R4. A stolen relay key can spend its own gas and at most one day's free cap. It cannot name a
   maker, pass a chip, move a ledger or change a setting. Its balance is kept to a few days of gas.
 - R5. When the cache, identity verification or the RPC is unavailable, the API refuses. Every
@@ -387,9 +413,14 @@ Off chain:
 - R6. The relay never needs to call grade: only a lesson graded inside its tape-out can be marked
   free, which the Fab enforces. Grading a paid lesson is sent from the learner's own wallet, or by
   anyone.
-- R7. Server secrets exist only in production server settings. They never reach a public
+- R7. The relay key exists only in the host's secret store: it was made there and never written to
+  a file. Local development and tests use a key made fresh for each run. No secret reaches a public
   variable, the client bundle, a log line or an error sent to a client. Error text from providers
   and the RPC is never passed through.
+- R8. The relay refuses every free tape-out while its switch is off, before reading the request or
+  asking anything outside. The switch is off until launch.
+- R9. Every route has a limit per client address that runs before any sign-in check, so requests
+  that never sign in still cost a bounded amount.
 
 ### Tutor
 - H1. The model sees only a prompt the server built from parsed values: lesson text from our own
@@ -422,7 +453,10 @@ Off chain:
 ### Operator
 - O1. How the contracts point at each other is fixed at deploy. No key can redirect issuance,
   attribution or a ledger.
-- O2. The docs list every operator power and what it can break: adding a lesson with wrong tests,
+- O3. The deploy key does not stay the operator. Both contracts are handed to the payout wallet in
+  two steps; until it accepts, the deploy key's only allowed state is that offer.
+- O2. The docs list every operator power and what it can break: handing the role to another wallet,
+  setting the BEM ceiling, adding a lesson with wrong tests,
   retiring a lesson others build on, prices, the free list, the daily cap, the relay, pausing, and
   withdrawing the floats. Neither the LessonBook nor the Fab can be renounced: with no operator a
   wrong lesson could never be retired and the floats could never be withdrawn.
@@ -477,6 +511,15 @@ Off chain:
      tape-out, which X Layer serves for 8,191 blocks, a little over two hours. If no one calls
      grade inside that window the chip expires as not passed and the try is spent. Anyone can
      make the call, and the app makes it as soon as the block exists.
+   - Who owns a design. The first chip submitted with a design owns it in its lesson, passed or not.
+     If that chip is never graded and expires, a later correct chip of the same design is marked as
+     its copy and cannot hold the record. The app grades a learner's own sampled chip at once, so an
+     honest chip does not expire; a stranger can still keep one design off the record board for the
+     price of a chip. It never touches a pass or a credential.
+   - What one day means. The daily free cap counts a UTC day, so close to midnight two days' caps can
+     be spent in minutes.
+   - A transaction stuck below the fee ceiling. The relay sends one transaction at a time and never
+     replaces one; if fees rise past its ceiling, free tape-outs wait until it is mined.
    - Who holds a record first. A record goes to the smallest chip, and between equals to the one
      submitted first, among chips that are their lesson's first of their design. Someone who sees
      a smaller design and submits it first is, on chain, its first maker. That matters only if a
@@ -556,6 +599,9 @@ duty of the docs page, not of a contract.
 | R5 | `ratelimit.ts` (store error or slow), `privy.ts` `classify` (key list down), `chain.ts` (timeouts, no retries), `schema.ts` `readJsonBody` (8 KB counted while streaming) | `route.test.ts`, `privy.test.ts`, `schema.test.ts` |
 | R6 | `sender.ts` only ever encodes `tapeOutSponsored`; the relay has no grading call; `Fab.setFree` refuses a sampled lesson | `test_SetFree_RefusesALessonThatSamplesItsRuns` |
 | R7 | `errors.ts` `toRelayError`; `index.ts` `respond`, `refuse` (the body is only a fixed code); `log.ts` `logLine` | `route.test.ts` ("the log line") |
+| O3 | The two-step hand-over (`Ownable2Step`); offered on 16 Nov | `test/attack/Wiring.t.sol`: `test_Operator_IsNoLongerTheDeployKey` |
+| R8 | `packages/relay/src/index.ts` `fetch`, `config.ts` `freePathOpen` | `route.test.ts`; `test/attack/limits.test.ts` |
+| R9 | `ratelimit.ts` `enforceIpMinuteLimit` (Cloudflare's rate-limit binding) | `route.test.ts`; live: 70 quick calls, refused from the 61st |
 | O2 | `LessonBook.renounceOwnership` and `Fab.renounceOwnership` revert | `LessonBook.t.sol`: `test_RenounceOwnership_IsDisabled`; `Fab.fork.t.sol`: `test_RenounceOwnership_IsDisabled` |
 
 What the tests do not cover is written at the top of each test file.
@@ -567,6 +613,7 @@ What the tests do not cover is written at the top of each test file.
 - The embedded-wallet provider's default for signing without a confirmation screen.
 - Whether TapeOut publishes the source of its new factory and parts implementations; checked at
   every weekly scan.
-- A second reader went through this document and the code on 15 November, before deploy. A
-  security audit with attack scripts against the deployed contracts is still to come.
+- A second reader went through this document and the code on 15 November, before deploy, and a
+  security self-audit attacked the live contracts and the relay on forks on 16 November. It was run
+  by the same team; no outside auditor has looked yet.
 - The four course contracts went live on X Layer mainnet on 16 November, after the review above.

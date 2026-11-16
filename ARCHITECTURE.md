@@ -98,15 +98,19 @@ The relay server exists only for the free lessons. It checks who is asking, then
 learner's signed design and pays the gas. It holds no power over results: it cannot name a chip's
 maker, pass a chip, or move the float. The paid path does not touch it.
 
-The relay is a Cloudflare Worker in `packages/relay`, built and tested, not yet deployed. Learners
+The relay is a Cloudflare Worker in `packages/relay`, deployed at
+`https://sillu-relay.ramakrishnanhulk20.workers.dev` and closed: its `FREE_PATH_OPEN` switch is off,
+so it refuses every free tape-out before reading it. Learners
 sign in through Privy (Google or email), which gives them a wallet in the browser. For each request
 the relay checks the Privy access and identity tokens against Privy's published keys, recovers the
 signer of the design under the domain read from the Fab, requires that signer to be a wallet of the
 signed-in learner, counts the request per learner, per wallet and per network address in Cloudflare
 Durable Objects, checks every condition the Fab will check, simulates the call, and only then sends
 it from its own wallet, one transaction at a time. Any failure answers a fixed code and sends
-nothing. Its own wallet is `0x8Bc0b3Fd444F31b351D90c8f3Af5d71A04e4f57c`; the Fab will name it with
-`setRelay` when it goes live.
+nothing. It refuses a design that expires within 60 seconds, and limits every route per client address
+before any sign-in. Its wallet is `0x0DfB6b2f8De9F28d90798381C34076450cb09114`, whose key exists only
+in Cloudflare's secret store, and the Fab names it as its relay. The free path opens when the switch
+is turned on, the daily cap is set above zero and the floats are funded.
 
 | Endpoint | What it does |
 |---|---|
