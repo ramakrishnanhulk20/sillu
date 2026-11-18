@@ -21,12 +21,16 @@ export interface Config {
   minDeadlineMarginS: number;
 }
 
-/** What the sender needs: the chain settings and the key. Only the sender reads the key. */
+/**
+ * What the sender needs: the chain settings, the deadline margin and the key. Only the sender signs
+ * with the key; the Worker reads it too, but only to work out the relay's address.
+ */
 export interface SenderConfig {
   fabAddress: Address;
   chainId: number;
   rpcUrls: readonly string[];
   maxFeePerGas: bigint;
+  minDeadlineMarginS: number;
   relayKey: Hex;
 }
 
@@ -125,6 +129,7 @@ const senderSchema = z.object({
   CHAIN_ID: envSchema.shape.CHAIN_ID,
   RPC_URLS: rpcUrls,
   MAX_FEE_GWEI: maxFee,
+  MIN_DEADLINE_MARGIN_S: margin,
   // One predicate, because zod runs every refinement even after an earlier check failed.
   RELAY_PRIVATE_KEY: z
     .string()
@@ -179,6 +184,7 @@ export function loadSenderConfig(env: Record<string, unknown>): SenderConfig {
     chainId: e.CHAIN_ID,
     rpcUrls: e.RPC_URLS,
     maxFeePerGas: e.MAX_FEE_GWEI,
+    minDeadlineMarginS: e.MIN_DEADLINE_MARGIN_S ?? 60,
     relayKey: e.RELAY_PRIVATE_KEY,
   };
 }

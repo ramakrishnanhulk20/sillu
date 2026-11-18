@@ -7,8 +7,9 @@
 // Cloudflare's network, or X Layer's own sequencer: anvil mines each transaction at once.
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, it } from "vitest";
-import { createPublicClient, defineChain, encodeFunctionData, erc20Abi, getAddress, hashTypedData, http, keccak256, parseAbi, toHex, type Address, type Hex } from "viem";
+import { concat, createPublicClient, defineChain, encodeFunctionData, erc20Abi, getAddress, hashTypedData, hexToBigInt, http, keccak256, numberToHex, parseAbi, toHex, type Address, type Hex } from "viem";
 import { fabAbi } from "../../src/abi/fab";
+import { GAS_LIMIT_CAP } from "../../src/chain";
 import { privyJwksUrl } from "../../src/privy";
 import { DESIGN_TYPES } from "../../src/signature";
 import { json, routeFetch } from "../helpers/fetch";
@@ -20,6 +21,11 @@ const FAB: Address = "0x223A525F6C129A56049e91f1469E41474a0E9528";
 const GRADER: Address = "0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D";
 const CIRCUITS: Address = "0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4";
 const CREDENTIAL: Address = "0x7488BcbFc997737129df58F6A929423df51EE454";
+const BOOK: Address = "0xDd0e0ae4aE5103D9aad41fc2a483FcC0eA98A668";
+const bookAbi = parseAbi([
+  "struct Lesson { uint32 nIn; uint32 nOut; bool stateful; uint32 runs; uint32 tests; uint32 fixedTests; uint32 beats; uint32 maxParts; uint32 maxGates; uint32 maxStateBits; uint32 maxReuses; uint32 maxNetlistBytes; uint32 gasPerBeat; bool retired; }",
+  "function lesson(uint256) view returns (Lesson)",
+]);
 const BEM: Address = "0x60e62Efa9405d6873C5deaBD4E6CC91c25363952";
 /** An address holding BEM on mainnet. Impersonated on the fork only, to fill the Fab's BEM float. */
 const BEM_HOLDER: Address = "0x571d447f4f24688ec35ccf07f1d6993655f6af15";
@@ -144,4 +150,59 @@ it("tapes out and grades a free chip for a learner with no coin, once per signat
   expect(await fork.readContract({ address: GRADER, abi: viewAbi, functionName: "passedBy", args: [chip2] })).toBe(me);
   expect(await fork.getBalance({ address: me })).toBe(0n);
   console.log(`PROOF two at once: statuses ${statuses.join(",")} refused with ${other.body.error}, relay nonce ${nonceBefore} -> ${nonceBefore + 1}, lesson 2 chip ${chip2} passedBy ${me}`);
+});
+
+/**
+ * The dearest chip a lesson without memory or reuse allows: its own parts, up to maxParts, each NAND
+ * reading the signal before it, as in the chain shape of packages/contracts/test/Allowance.fork.t.sol.
+ */
+function longestChain(nIn: number, parts: number): Hex {
+  const records: Hex[] = [];
+  let last = 2 + nIn - 1;
+  for (let i = 0; i < parts; i++) {
+    records.push(concat(["0x00", numberToHex(last, { size: 3 }), numberToHex(last, { size: 3 })]));
+    last = 2 + nIn + i;
+  }
+  return concat(records);
+}
+
+it("gives the dearest chip of every free lesson less than the gas cap over 1.2", async () => {
+  const relay = getAddress(e.FORK_RELAY_ADDRESS);
+  const learner = newLearner();
+  const me = learner.account.address;
+  const ceiling = (GAS_LIMIT_CAP * 10n) / 12n;
+  // Each lesson needs the one before it passed, so the learner passes each with its reference design
+  // through the relay before the next lesson's dearest chip is estimated.
+  const reference: Record<number, { netlist: Hex; nIn: number }> = { 1: { netlist: NOT_GATE, nIn: 1 }, 2: { netlist: AND_GATE, nIn: 2 } };
+  for (const lessonId of [1n, 2n, 3n]) {
+    const l = await fork.readContract({ address: BOOK, abi: bookAbi, functionName: "lesson", args: [lessonId] });
+    expect(l.stateful || l.maxStateBits !== 0 || l.maxReuses !== 0).toBe(false);
+    const netlist = longestChain(l.nIn, l.maxParts);
+    expect((netlist.length - 2) / 2).toBeLessThanOrEqual(l.maxNetlistBytes);
+    const design = {
+      learner: me,
+      lessonId,
+      netlistHash: keccak256(netlist),
+      nIn: l.nIn,
+      nOut: l.nOut,
+      nonce: await triesUsed(me, lessonId),
+      deadline: (await fork.getBlock()).timestamp + 900n,
+    };
+    const signature = await learner.account.signTypedData({
+      domain: { name: "Sillu Fab", version: "1", chainId: 196, verifyingContract: FAB },
+      types: DESIGN_TYPES,
+      primaryType: "Design",
+      message: design,
+    });
+    const data = encodeFunctionData({ abi: fabAbi, functionName: "tapeOutSponsored", args: [design, signature, netlist] });
+    const estimate = hexToBigInt(await rpc<Hex>("eth_estimateGas", [{ from: relay, to: FAB, data }, "latest"]));
+    console.log(`PROOF gas, lesson ${lessonId}: ${l.maxParts} NANDs in a chain estimate ${estimate}, under ${ceiling}`);
+    expect(estimate).toBeLessThan(ceiling);
+
+    const ref = reference[Number(lessonId)];
+    if (ref !== undefined) {
+      const pass = await post({ privy, learner, fab: FAB, lessonId, netlist: ref.netlist, nIn: ref.nIn, nOut: 1, deadline: (await fork.getBlock()).timestamp + 900n });
+      expect((await send(pass)).status).toBe(200);
+    }
+  }
 });

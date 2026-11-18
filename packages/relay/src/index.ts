@@ -17,9 +17,12 @@ import type { SendOutcome } from "./sender";
 
 const FREE_TAPE_OUT = "/v1/free-tape-out";
 const HEALTH = "/v1/health";
-// Longer than everything the sender may wait on in one turn: a stuck earlier transaction, the reads,
-// and its own receipt.
+// How long the Worker waits for the sender, counting any wait behind earlier requests. The sender is
+// given a deadline CALLER_SLACK_MS earlier and sends nothing after it, so a request the Worker has
+// stopped waiting for is never sent. A transaction sent just before it may still be mined after the
+// Worker has answered; the next request settles it.
 const SENDER_TIMEOUT_MS = 90_000;
+const CALLER_SLACK_MS = 5_000;
 const PING_TIMEOUT_MS = 3_000;
 
 function corsHeaders(origin: string | null, cfg: Config | undefined): Record<string, string> {
@@ -41,7 +44,8 @@ function respond(status: number, body: unknown, cors: Record<string, string>): R
 
 const refuse = (code: Code, cors: Record<string, string>) => respond(STATUS[code], { error: code }, cors);
 
-// The relay's own address, derived once per isolate. The key itself is only ever used by the sender.
+// The relay's own address, derived once per isolate for the pre-check. The Worker reads the key only
+// to derive it; only the sender signs with it.
 let relayCache: { key: Hex; address: Address } | undefined;
 function relayAddress(env: RelayEnv): Address {
   const { relayKey } = loadSenderConfig(env);
@@ -55,7 +59,7 @@ function relayAddress(env: RelayEnv): Address {
   return relayCache.address;
 }
 
-async function freeTapeOut(request: Request, env: RelayEnv, cfg: Config, line: LogLine): Promise<{ txHash: Hex; circuitId?: string }> {
+async function freeTapeOut(request: Request, env: RelayEnv, cfg: Config, line: LogLine, started: number): Promise<{ txHash: Hex; circuitId?: string }> {
   const origin = request.headers.get("origin");
   if (origin === null || !cfg.allowedOrigins.has(origin)) throw new RelayError("FORBIDDEN_ORIGIN");
   const req = parseFreeTapeOut(await readJsonBody(request));
@@ -75,7 +79,8 @@ async function freeTapeOut(request: Request, env: RelayEnv, cfg: Config, line: L
   await preCheck(cfg, statics, req.design, relayAddress(env), parts);
 
   // The stub's type wraps each branch of the union separately; the value is a plain SendOutcome.
-  const sending = env.SENDER.getByName("sender").send(toWire(req)) as unknown as Promise<SendOutcome>;
+  const callerDeadline = started + SENDER_TIMEOUT_MS - CALLER_SLACK_MS;
+  const sending = env.SENDER.getByName("sender").send(toWire(req), callerDeadline) as unknown as Promise<SendOutcome>;
   const outcome = await withTimeout(sending, SENDER_TIMEOUT_MS, "sender_timeout");
   if (!outcome.ok) throw new RelayError(outcome.code, outcome.reason);
   line.tx = outcome.txHash;
@@ -151,7 +156,7 @@ export default {
         return finish(res, "OK");
       }
       if (request.method === "POST" && path === FREE_TAPE_OUT) {
-        const body = await freeTapeOut(request, env, cfg, line);
+        const body = await freeTapeOut(request, env, cfg, line, started);
         return finish(respond(200, body, corsHeaders(origin, cfg)), "OK");
       }
       if (request.method === "GET" && path === HEALTH) {

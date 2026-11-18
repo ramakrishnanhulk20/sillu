@@ -63,7 +63,8 @@ export class FakeChain {
   mintPrice = 1n;
   protocolFee = 1_000_000n;
   relayBalance = 10n ** 16n;
-  relayNonce = 0;
+  /** Transactions mined per sending address, so the relay key can change during a test. */
+  private nonces = new Map<Address, number>();
   baseFee = 20_000_000n;
   tip = 1n;
   now = BigInt(Math.floor(Date.now() / 1000));
@@ -75,7 +76,7 @@ export class FakeChain {
   revertOnChain = false;
   /** While true, sent transactions wait in a mempool and are not mined until release(). */
   hold = false;
-  private mempool: Hex[] = [];
+  private mempool: { raw: Hex; from: Address }[] = [];
   down = false;
   sent: Hex[] = [];
   methods: string[] = [];
@@ -84,6 +85,15 @@ export class FakeChain {
 
   constructor(relay: Address) {
     this.relay = getAddress(relay);
+  }
+
+  /** The nonce of the address the fake Fab names as relay now. */
+  get relayNonce(): number {
+    return this.nonceOf(this.relay);
+  }
+
+  nonceOf(address: Address): number {
+    return this.nonces.get(getAddress(address)) ?? 0;
   }
 
   static revert(errorName: string, args: readonly unknown[] = []): Revert {
@@ -203,23 +213,28 @@ export class FakeChain {
     return { learner: signer, lesson: design.lessonId };
   }
 
+  /** Forgets every transaction waiting in the mempool, as a node that drops them would. */
+  dropMempool(): void {
+    this.mempool.length = 0;
+  }
+
   /** Mines every transaction waiting in the mempool, in order. */
   async release(): Promise<void> {
     this.hold = false;
     const waiting = this.mempool.splice(0);
-    for (const raw of waiting) await this.mine(raw);
+    for (const { raw } of waiting) await this.mine(raw);
   }
 
   private async accept(raw: Hex): Promise<Hex> {
     const hash = keccak256(raw);
-    if (this.txs.has(hash) || this.mempool.some((m) => keccak256(m) === hash)) throw new Error("already known");
+    if (this.txs.has(hash) || this.mempool.some((m) => keccak256(m.raw) === hash)) throw new Error("already known");
     const tx = parseTransaction(raw);
     const from = await recoverTransactionAddress({ serializedTransaction: raw as never });
     if (from !== this.relay) throw new Error("fake chain only takes the relay's transactions");
     if (tx.chainId !== 196) throw new Error("wrong chain id");
-    if (tx.nonce !== this.relayNonce + this.mempool.length) throw new Error("nonce too low");
+    if (tx.nonce !== this.nonceOf(from) + this.mempool.filter((m) => m.from === from).length) throw new Error("nonce too low");
     this.sent.push(raw);
-    if (this.hold) this.mempool.push(raw);
+    if (this.hold) this.mempool.push({ raw, from });
     else await this.mine(raw);
     return hash;
   }
@@ -228,7 +243,7 @@ export class FakeChain {
     const tx = parseTransaction(raw);
     const from = await recoverTransactionAddress({ serializedTransaction: raw as never });
     const hash = keccak256(raw);
-    this.relayNonce++;
+    this.nonces.set(from, this.nonceOf(from) + 1);
     this.block++;
     this.relayBalance -= (tx.gas ?? 0n) * this.baseFee;
     let status = "0x1";
@@ -327,7 +342,7 @@ export class FakeChain {
       case "eth_maxPriorityFeePerGas":
         return numberToHex(this.tip);
       case "eth_getTransactionCount":
-        return numberToHex(getAddress((params as [Address])[0]) === this.relay ? this.relayNonce : 0);
+        return numberToHex(this.nonceOf((params as [Address])[0]));
       case "eth_getBalance":
         return numberToHex(getAddress((params as [Address])[0]) === this.relay ? this.relayBalance : 0n);
       case "eth_sendRawTransaction":
@@ -336,8 +351,8 @@ export class FakeChain {
         return this.receipts.get((params as [Hex])[0]) ?? null;
       case "eth_getTransactionByHash": {
         const hash = (params as [Hex])[0];
-        const waiting = this.mempool.find((m) => keccak256(m) === hash);
-        if (waiting !== undefined) return { hash, from: this.relay, to: FAB, nonce: "0x0", input: "0x", value: "0x0", gas: "0x0", type: "0x2", chainId: "0xc4", blockHash: null, blockNumber: null, transactionIndex: null };
+        const waiting = this.mempool.find((m) => keccak256(m.raw) === hash);
+        if (waiting !== undefined) return { hash, from: waiting.from, to: FAB, nonce: "0x0", input: "0x", value: "0x0", gas: "0x0", type: "0x2", chainId: "0xc4", blockHash: null, blockNumber: null, transactionIndex: null };
         return this.txs.get(hash) ?? null;
       }
       default:

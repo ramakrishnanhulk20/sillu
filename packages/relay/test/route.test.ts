@@ -12,6 +12,7 @@ import type { RelayEnv } from "../src/env";
 import worker from "../src/index";
 import { privyJwksUrl } from "../src/privy";
 import { FakeChain, FAB } from "./helpers/chain";
+import { freshSender } from "./helpers/sender";
 import { calls, hang, json, routeFetch, type Handler } from "./helpers/fetch";
 import { fakePrivy, type FakePrivy } from "./helpers/privy";
 import { AND_GATE, freeBody, freeHeaders, freeRequest, newLearner, ORIGIN, RELAY_URL, type FreeRequestOptions } from "./helpers/request";
@@ -32,7 +33,8 @@ beforeAll(async () => {
   privy = await fakePrivy("sillu-test-app");
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await freshSender(e);
   chain = new FakeChain(e.TEST_RELAY_ADDRESS);
   routes();
 });
@@ -349,6 +351,26 @@ describe("the per-address minute limit", () => {
       await refused(await freeRequest(opts()), 503, "UNAVAILABLE", { IP_MINUTE_LIMIT }, "ip_limit");
     }
     expect(chain.methods).toEqual([]);
+  });
+});
+
+describe("the sender's deadline", () => {
+  it("is the moment the Worker stops waiting, less five seconds", async () => {
+    let handed: unknown;
+    const recording = {
+      getByName: () => ({
+        send: (_wire: unknown, deadline: unknown) => {
+          handed = deadline;
+          return Promise.resolve({ ok: true, txHash: `0x${"ab".repeat(32)}`, circuitId: "7" });
+        },
+      }),
+    };
+    const before = Date.now();
+    const r = await call(await freeRequest(opts()), { SENDER: recording });
+    expect(r.status).toBe(200);
+    expect(typeof handed).toBe("number");
+    expect(handed as number).toBeGreaterThanOrEqual(before + 85_000);
+    expect(handed as number).toBeLessThanOrEqual(Date.now() + 85_000);
   });
 });
 

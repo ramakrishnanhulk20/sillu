@@ -2,10 +2,12 @@ import { DurableObject } from "cloudflare:workers";
 import {
   BaseError,
   ContractFunctionRevertedError,
+  decodeFunctionData,
   encodeFunctionData,
   getAddress,
   keccak256,
   parseEventLogs,
+  parseTransaction,
   TransactionNotFoundError,
   TransactionReceiptNotFoundError,
   type Address,
@@ -39,13 +41,17 @@ interface Pending {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Kept per relay key: after a key change, nothing the old key signed or counted is read for the new one.
+const pendingKey = (relay: Address) => `pending:${getAddress(relay)}`;
+const nextNonceKey = (relay: Address) => `nextNonce:${getAddress(relay)}`;
+
 function refusal(err: unknown, reason: string): SendOutcome {
   const e = err instanceof RelayError ? err : new RelayError("UNAVAILABLE", reason);
   return { ok: false, code: e.code, reason: e.reason };
 }
 
 // A revert decoded against the Fab's errors becomes its code. Anything else (a timeout, an endpoint
-// that is down) is UNAVAILABLE. Provider text never leaves this function.
+// that is down) is UNAVAILABLE ("rpc"). Provider text never leaves this function.
 function revertOrUnavailable(err: unknown): RelayError {
   if (err instanceof BaseError) {
     const revert = err.walk((e) => e instanceof ContractFunctionRevertedError);
@@ -59,10 +65,13 @@ function revertOrUnavailable(err: unknown): RelayError {
 
 /**
  * The only place the relay key signs. One object, named "sender", so every relay transaction passes
- * through one queue: it is simulated at the latest block from the relay address (R3), estimated,
- * signed with a nonce the sender chose itself, sent, and waited on, before the next one starts.
- * A learner with a request already in flight is refused. The same signature twice can never send
- * twice: the second is simulated after the first is mined, and the Fab answers StaleSignature.
+ * through one queue. Each turn uses one RPC endpoint throughout, at least as far along as the last
+ * block the sender saw one of its transactions mined in. The design is checked against that
+ * endpoint's latest block (deadline margin, fee headroom), simulated from the relay address (R3),
+ * estimated, signed with a nonce no lower than the sender's own record, sent, and waited on, before
+ * the next turn starts. A learner with a request already in flight is refused, and a request whose
+ * caller has stopped waiting is dropped unsent. The same signature twice can never send twice: the
+ * second is simulated after the first is mined, and the Fab answers StaleSignature.
  */
 export class Sender extends DurableObject<RelayEnv> {
   private tail: Promise<unknown> = Promise.resolve();
@@ -74,11 +83,13 @@ export class Sender extends DurableObject<RelayEnv> {
   /**
    * Sends one free tape-out for the learner who signed it.
    * @param wire The request in its JSON form; it is parsed again here.
+   * @param callerDeadline When the caller stops waiting, in milliseconds since 1970. Nothing is sent
+   *        after it, and the wait for a receipt ends at it.
    * @returns ok with the transaction hash and the chip id read from the Fab's own ChipTapedOut log,
    *          or the code it was refused with. UNAVAILABLE ("receipt_timeout") means it was sent and
    *          not yet mined; the next request settles it before sending anything new.
    */
-  async send(wire: unknown): Promise<SendOutcome> {
+  async send(wire: unknown, callerDeadline: unknown): Promise<SendOutcome> {
     let cfg: SenderConfig;
     let req: FreeTapeOut;
     try {
@@ -87,13 +98,16 @@ export class Sender extends DurableObject<RelayEnv> {
     } catch (err) {
       return refusal(err, "config");
     }
+    if (typeof callerDeadline !== "number" || !Number.isFinite(callerDeadline)) {
+      return { ok: false, code: "UNAVAILABLE", reason: "caller_deadline" };
+    }
     const learner = req.design.learner;
     if (this.inFlight.has(learner)) return { ok: false, code: "RATE_LIMITED", reason: "in_flight" };
     if (this.waiting >= MAX_WAITING) return { ok: false, code: "UNAVAILABLE", reason: "queue_full" };
     this.inFlight.add(learner);
     this.waiting++;
     try {
-      return await this.exclusive(() => this.sendNow(cfg, req));
+      return await this.exclusive(() => this.sendNow(cfg, req, callerDeadline));
     } catch (err) {
       return refusal(err, "sender");
     } finally {
@@ -119,21 +133,55 @@ export class Sender extends DurableObject<RelayEnv> {
     return this.signer.account;
   }
 
-  private async sendNow(cfg: SenderConfig, req: FreeTapeOut): Promise<SendOutcome> {
-    const client = chainClient(cfg);
+  private lastMinedBlock(): bigint {
+    return BigInt(this.ctx.storage.kv.get<string>("lastMinedBlock") ?? "0");
+  }
+
+  private noteMined(receipt: TransactionReceipt): void {
+    if (receipt.blockNumber > this.lastMinedBlock()) this.ctx.storage.kv.put("lastMinedBlock", receipt.blockNumber.toString());
+  }
+
+  private nextNonce(relay: Address): number {
+    return this.ctx.storage.kv.get<number>(nextNonceKey(relay)) ?? 0;
+  }
+
+  private async sendNow(cfg: SenderConfig, req: FreeTapeOut, callerDeadline: number): Promise<SendOutcome> {
     let account: PrivateKeyAccount;
     try {
       account = this.accountFor(cfg.relayKey);
     } catch {
       throw new RelayError("UNAVAILABLE", "config");
     }
+    const client = await this.pickEndpoint(cfg);
     await this.checkChain(client, cfg);
-    await this.settlePending(client, account.address);
+    await this.settlePending(client, cfg, account.address);
+    if (Date.now() >= callerDeadline) throw new RelayError("UNAVAILABLE", "caller_gone");
 
+    let block, tip, nonce, balance;
+    try {
+      [block, tip, nonce, balance] = await Promise.all([
+        client.getBlock({ blockTag: "latest" }),
+        client.estimateMaxPriorityFeePerGas(),
+        client.getTransactionCount({ address: account.address, blockTag: "latest" }),
+        client.getBalance({ address: account.address, blockTag: "latest" }),
+      ]);
+    } catch {
+      throw new RelayError("UNAVAILABLE", "rpc");
+    }
+    if (block.number === null || block.number < this.lastMinedBlock() || nonce < this.nextNonce(account.address)) {
+      throw new RelayError("UNAVAILABLE", "stale_endpoint");
+    }
     const d = req.design;
+    // The request may have waited behind others since the Worker checked it: the margin is checked
+    // again against the block this turn builds on.
+    if (d.deadline < block.timestamp + BigInt(cfg.minDeadlineMarginS)) throw new RelayError("EXPIRED", "deadline_margin");
+    // The base fee can rise 12.5 percent a block. Below 1.25 times it, the ceiling could leave a
+    // signed transaction stuck after one busy block.
+    const baseFee = block.baseFeePerGas;
+    if (baseFee === null || cfg.maxFeePerGas * 4n < baseFee * 5n) throw new RelayError("UNAVAILABLE", "fee_headroom");
+
     const args = [d, req.signature, req.netlist] as const;
     const call = { address: cfg.fabAddress, abi: fabAbi, functionName: "tapeOutSponsored", args, account: account.address } as const;
-
     try {
       await client.simulateContract({ ...call, blockTag: "latest" });
     } catch (err) {
@@ -147,20 +195,6 @@ export class Sender extends DurableObject<RelayEnv> {
     }
     if (estimate > GAS_LIMIT_CAP) throw new RelayError("SIMULATION_FAILED", "gas_above_cap");
     const gas = (estimate * 12n) / 10n < GAS_LIMIT_CAP ? (estimate * 12n) / 10n : GAS_LIMIT_CAP;
-
-    let block, tip, nonce, balance;
-    try {
-      [block, tip, nonce, balance] = await Promise.all([
-        client.getBlock({ blockTag: "latest" }),
-        client.estimateMaxPriorityFeePerGas(),
-        client.getTransactionCount({ address: account.address, blockTag: "latest" }),
-        client.getBalance({ address: account.address, blockTag: "latest" }),
-      ]);
-    } catch {
-      throw new RelayError("UNAVAILABLE", "rpc");
-    }
-    const baseFee = block.baseFeePerGas;
-    if (baseFee === null || baseFee >= cfg.maxFeePerGas) throw new RelayError("UNAVAILABLE", "fee_above_cap");
     const maxFeePerGas = baseFee * 2n + tip < cfg.maxFeePerGas ? baseFee * 2n + tip : cfg.maxFeePerGas;
     const maxPriorityFeePerGas = tip < maxFeePerGas - baseFee ? tip : maxFeePerGas - baseFee;
     if (balance < gas * maxFeePerGas) throw new RelayError("FLOAT_EMPTY", "relay_gas");
@@ -177,27 +211,54 @@ export class Sender extends DurableObject<RelayEnv> {
       nonce,
     });
     const hash = keccak256(raw);
+    // Checked once more just before the send: the reads above can take seconds each.
+    if (Date.now() >= callerDeadline) throw new RelayError("UNAVAILABLE", "caller_gone");
     // Written before the send: a Durable Object holds back outgoing requests until its writes are
     // stored, so a send that went out is always on record.
-    this.ctx.storage.kv.put("pending", { hash, nonce, raw } satisfies Pending);
+    this.ctx.storage.kv.put(pendingKey(account.address), { hash, nonce, raw } satisfies Pending);
     try {
       await client.request({ method: "eth_sendRawTransaction", params: [raw] });
     } catch {
       if (!(await this.knownToNode(client, hash))) {
-        this.ctx.storage.kv.delete("pending");
+        this.ctx.storage.kv.delete(pendingKey(account.address));
         throw new RelayError("UNAVAILABLE", "broadcast");
       }
     }
+    this.ctx.storage.kv.put(nextNonceKey(account.address), nonce + 1);
 
-    const receipt = await this.waitForReceipt(client, hash);
+    const receipt = await this.waitForReceipt(client, hash, Math.min(Date.now() + RECEIPT_TIMEOUT_MS, callerDeadline));
     if (receipt === undefined) throw new RelayError("UNAVAILABLE", "receipt_timeout");
-    this.ctx.storage.kv.delete("pending");
+    this.noteMined(receipt);
+    this.ctx.storage.kv.delete(pendingKey(account.address));
     if (receipt.status !== "success") return { ok: false, code: "SIMULATION_FAILED", reason: "reverted_on_chain" };
 
     // Only the Fab's own log names the chip (W8): a log from any other contract in the receipt is ignored.
     const fabLogs = receipt.logs.filter((l) => getAddress(l.address) === cfg.fabAddress);
     const made = parseEventLogs({ abi: fabAbi, eventName: "ChipTapedOut", logs: fabLogs }).find((e) => e.args.maker === d.learner);
     return made === undefined ? { ok: true, txHash: hash } : { ok: true, txHash: hash, circuitId: made.args.circuitId.toString() };
+  }
+
+  // The first endpoint, in configured order, that answers with a block no older than the last one
+  // the sender saw mined. Reads, simulation, send and receipt for this turn all go to it, so they
+  // cannot come from backends at different heights.
+  private async pickEndpoint(cfg: SenderConfig): Promise<PublicClient> {
+    const floor = this.lastMinedBlock();
+    let stale = false;
+    for (const url of cfg.rpcUrls) {
+      const client = chainClient({ chainId: cfg.chainId, rpcUrls: [url] });
+      let latest: bigint;
+      try {
+        latest = await client.getBlockNumber();
+      } catch {
+        continue;
+      }
+      if (latest < floor) {
+        stale = true;
+        continue;
+      }
+      return client;
+    }
+    throw new RelayError("UNAVAILABLE", stale ? "stale_endpoint" : "rpc");
   }
 
   private async checkChain(client: PublicClient, cfg: SenderConfig): Promise<void> {
@@ -213,9 +274,11 @@ export class Sender extends DurableObject<RelayEnv> {
   }
 
   // A transaction sent earlier whose receipt was not seen: wait for it, so nothing new is simulated
-  // against a state that is about to change, and no nonce is used twice.
-  private async settlePending(client: PublicClient, relay: Address): Promise<void> {
-    const pending = this.ctx.storage.kv.get<Pending>("pending");
+  // against a state that is about to change, and no nonce is used twice. Before anything is sent
+  // again, the call it carries is simulated afresh, because its deadline may have passed or its try
+  // been used since it was signed.
+  private async settlePending(client: PublicClient, cfg: SenderConfig, relay: Address): Promise<void> {
+    const pending = this.ctx.storage.kv.get<Pending>(pendingKey(relay));
     if (pending === undefined) return;
     let mined: number;
     try {
@@ -224,13 +287,42 @@ export class Sender extends DurableObject<RelayEnv> {
       throw new RelayError("UNAVAILABLE", "rpc");
     }
     if (mined > pending.nonce) {
-      this.ctx.storage.kv.delete("pending");
+      this.ctx.storage.kv.delete(pendingKey(relay));
+      return;
+    }
+    if (!(await this.stillPasses(client, cfg, pending.raw, relay)) && !(await this.knownToNode(client, pending.hash))) {
+      // It would revert now and the node no longer holds it: forget it, and its nonce is free again.
+      this.ctx.storage.kv.delete(pendingKey(relay));
+      this.ctx.storage.kv.put(nextNonceKey(relay), pending.nonce);
       return;
     }
     // Sending the same signed bytes again is harmless: it is the same transaction.
     await client.request({ method: "eth_sendRawTransaction", params: [pending.raw] }).catch(() => undefined);
-    if ((await this.waitForReceipt(client, pending.hash)) === undefined) throw new RelayError("UNAVAILABLE", "pending_tx");
-    this.ctx.storage.kv.delete("pending");
+    const receipt = await this.waitForReceipt(client, pending.hash, Date.now() + RECEIPT_TIMEOUT_MS);
+    if (receipt === undefined) throw new RelayError("UNAVAILABLE", "pending_tx");
+    this.noteMined(receipt);
+    this.ctx.storage.kv.delete(pendingKey(relay));
+  }
+
+  // Whether a signed transaction's call still passes at the latest block, from the relay address.
+  // A revert answers false; an endpoint that cannot be asked refuses the turn.
+  private async stillPasses(client: PublicClient, cfg: SenderConfig, raw: Hex, relay: Address): Promise<boolean> {
+    let args;
+    try {
+      const decoded = decodeFunctionData({ abi: fabAbi, data: parseTransaction(raw).data ?? "0x" });
+      if (decoded.functionName !== "tapeOutSponsored") return false;
+      args = decoded.args;
+    } catch {
+      return false;
+    }
+    try {
+      await client.simulateContract({ address: cfg.fabAddress, abi: fabAbi, functionName: "tapeOutSponsored", args, account: relay, blockTag: "latest" });
+      return true;
+    } catch (err) {
+      const e = revertOrUnavailable(err);
+      if (e.reason === "rpc") throw e;
+      return false;
+    }
   }
 
   private async knownToNode(client: PublicClient, hash: Hex): Promise<boolean> {
@@ -244,8 +336,7 @@ export class Sender extends DurableObject<RelayEnv> {
     }
   }
 
-  private async waitForReceipt(client: PublicClient, hash: Hex): Promise<TransactionReceipt | undefined> {
-    const until = Date.now() + RECEIPT_TIMEOUT_MS;
+  private async waitForReceipt(client: PublicClient, hash: Hex, until: number): Promise<TransactionReceipt | undefined> {
     for (;;) {
       try {
         return await client.getTransactionReceipt({ hash });

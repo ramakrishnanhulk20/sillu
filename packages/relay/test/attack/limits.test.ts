@@ -13,6 +13,7 @@ import type { RelayEnv } from "../../src/env";
 import worker from "../../src/index";
 import { privyJwksUrl } from "../../src/privy";
 import { FakeChain, FAB } from "../helpers/chain";
+import { freshSender } from "../helpers/sender";
 import { json, routeFetch } from "../helpers/fetch";
 import { fakePrivy, type FakePrivy } from "../helpers/privy";
 import { freeBody, freeHeaders, newLearner, RELAY_URL, type FreeRequestOptions } from "../helpers/request";
@@ -27,7 +28,8 @@ beforeAll(async () => {
   privy = await fakePrivy("sillu-test-app");
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await freshSender(e);
   chain = new FakeChain(e.TEST_RELAY_ADDRESS);
   const rpc = (_u: string, r: Request) => chain.respond(r);
   routeFetch({ [privyJwksUrl(privy.appId)]: () => json(privy.jwks), [RPC[0]!]: rpc, [RPC[1]!]: rpc });
