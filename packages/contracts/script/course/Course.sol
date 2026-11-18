@@ -2,12 +2,14 @@
 pragma solidity 0.8.38;
 
 import {LessonBook} from "../../src/LessonBook.sol";
+import {CourseRevision} from "../../src/CourseRevision.sol";
 import {Netlist} from "./Netlist.sol";
 import {Chips} from "./Chips.sol";
 
 /// @title Course
 /// @notice The 16 Sillu lessons as data: each lesson's pins, limits and test table, and the
-///         reference chip that must pass it before the lesson goes live.
+///         reference chip that must pass it before the lesson goes live. Also the five lessons the
+///         course revision of 18 Nov 2026 adds in place of lessons 12 to 16.
 /// @dev Every expected output here comes from a plain model of what the chip should compute, written
 ///      without looking at the reference design. The reference chip is then run against the table
 ///      by the real Grader, so a wrong model or a wrong chip shows up as a failed lesson.
@@ -49,6 +51,23 @@ library Course {
 
     uint256 private constant PROGRAM_BEATS = 16;
     uint256 private constant PROGRAMS = 32;
+
+    /// The course revision of 18 Nov 2026 (audit finding F1) adds lessons 12 to 16 again as five new
+    /// lessons, each requiring the one before it, and retires the live ones. See revisedLesson.
+    uint256 internal constant REVISED_FIRST = MEMORY_BIT;
+    uint256 internal constant REVISED_LESSONS = 5;
+    /// What a chip of each new lesson costs a learner: every live lesson's price today.
+    uint256 internal constant REVISION_PRICE = 0.004 ether;
+    /// The Fab's BEM ceiling per chip after the revision. The dearest chip any lesson allows costs
+    /// 2,000,128 at today's parts fees (two purchases, the ALU's 128 parts); this is about 5 percent
+    /// above it, so a small move in TapeOut's fees does not refuse a chip near a part limit (F4).
+    uint256 internal constant REVISION_MAX_BEM_PER_CHIP = 2_100_000;
+
+    /// The runs the revised memory bit, register and counter store: the hand-made run, then 31 drawn.
+    uint256 private constant STATEFUL_RUNS = 32;
+    /// Where the drawn runs come from. Anyone can regenerate every one of them from this phrase with
+    /// drawnInputs and stateModel below.
+    bytes32 internal constant RUN_SEED = keccak256("Sillu course revision, 18 Nov 2026: drawn runs");
 
     error NoSuchLesson(uint256 lessonId);
 
@@ -406,6 +425,141 @@ library Course {
                 rom[i] = uint256(keccak256(abi.encode("Sillu-4 program", p, i))) & 127;
             }
         }
+    }
+
+    /// The lesson that replaces live lesson `lessonId`, 12 to 16, in the course revision, under the
+    /// same name. The memory bit, the register and the counter are graded from runs picked by a block
+    /// hash (see _revisedStateful), and no longer inside the tape-out, so their gas allowance is the
+    /// full formula without the inline share. The ALU and Sillu-4 are the live lessons unchanged.
+    function revisedLesson(uint256 lessonId) internal pure returns (LessonBook.Lesson memory l, bytes memory tests) {
+        if (lessonId == ALU || lessonId == SILLU4) return lesson(lessonId);
+        if (lessonId != MEMORY_BIT && lessonId != REGISTER4 && lessonId != COUNTER4) revert NoSuchLesson(lessonId);
+        (l, tests) = _revisedStateful(lessonId);
+        l.gasPerBeat = _allowance(l);
+    }
+
+    /// What CourseRevision commits to for the lesson replacing `lessonId`: keccak256 of its name, spec
+    /// and tests, ABI-encoded in that order.
+    function revisionCommitment(uint256 lessonId) internal pure returns (bytes32) {
+        (LessonBook.Lesson memory l, bytes memory tests) = revisedLesson(lessonId);
+        return keccak256(abi.encode(name(lessonId), l, tests));
+    }
+
+    /// The five replacements in course order, as CourseRevision.revise takes them.
+    function revisionReplacements() internal pure returns (CourseRevision.Replacement[5] memory r) {
+        for (uint256 i = 0; i < REVISED_LESSONS; ++i) {
+            uint256 k = REVISED_FIRST + i;
+            r[i].name = name(k);
+            (r[i].spec, r[i].tests) = revisedLesson(k);
+        }
+    }
+
+    /// The five commitments in course order, as CourseRevision's constructor takes them.
+    function revisionCommitments() internal pure returns (bytes32[5] memory c) {
+        for (uint256 i = 0; i < REVISED_LESSONS; ++i) {
+            c[i] = revisionCommitment(REVISED_FIRST + i);
+        }
+    }
+
+    /// The five prices in course order, as CourseRevision's constructor takes them.
+    function revisionPrices() internal pure returns (uint256[5] memory p) {
+        for (uint256 i = 0; i < REVISED_LESSONS; ++i) {
+            p[i] = REVISION_PRICE;
+        }
+    }
+
+    /// One beat of a lesson with memory: what a correct chip answers and what it holds next, from the
+    /// value `q` it holds and this beat's inputs. The memory bit and the register answer what they held
+    /// before the beat; the counter answers what it will hold after it. These are the rules the
+    /// hand-made runs of lessons 12 to 14 were built with.
+    function stateModel(uint256 lessonId, uint256 q, uint256 inputs)
+        internal
+        pure
+        returns (uint256 out, uint256 next)
+    {
+        if (lessonId == MEMORY_BIT) return (q, inputs >> 1 == 1 ? inputs & 1 : q);
+        if (lessonId == REGISTER4) return (q, inputs >> 4 == 1 ? inputs & 15 : q);
+        if (lessonId == COUNTER4) {
+            next = inputs == 1 ? 0 : (q + 1) & 15;
+            return (next, next);
+        }
+        revert NoSuchLesson(lessonId);
+    }
+
+    /// The inputs of one attempt at a drawn run: one keccak word of the seed, the lesson, the run and
+    /// the attempt, read as beats of nIn bits from the lowest bits up. Every lesson it serves needs at
+    /// most 80 of the 256 bits.
+    function drawnInputs(uint256 lessonId, uint256 run, uint256 attempt) internal pure returns (uint256) {
+        return uint256(keccak256(abi.encode(RUN_SEED, lessonId, run, attempt)));
+    }
+
+    /// The revised memory bit, register or counter: 32 runs from an all-zero start, graded like Sillu-4.
+    /// Run 0 is the live lesson's hand-made run and is always checked. Runs 1 to 31 are drawn from
+    /// RUN_SEED, and two of them are picked by the hash of a block after the chip is made, so its maker
+    /// cannot know them. A drawn run that expects the same answer as an earlier run is drawn again, so
+    /// all 32 expected answers differ: a chip that ignores its inputs gives one fixed answer, matches at
+    /// most one run, and cannot pass, since run 0 is always checked and every drawn run differs from it.
+    /// A chip right on run 0 and on k of the 31 drawn runs passes with chance (k / 31)^2: none at
+    /// k = 0, 26.6 percent at k = 16, 93.7 percent at k = 30. Pins and limits are the live lesson's.
+    function _revisedStateful(uint256 lessonId)
+        private
+        pure
+        returns (LessonBook.Lesson memory l, bytes memory tests)
+    {
+        bytes memory handMade;
+        (l, handMade) = _lesson(lessonId);
+        l.runs = uint32(STATEFUL_RUNS);
+        l.tests = 3;
+        l.fixedTests = 1;
+
+        tests = new bytes(handMade.length * STATEFUL_RUNS);
+        for (uint256 i = 0; i < handMade.length; ++i) {
+            tests[i] = handMade[i];
+        }
+        uint256[] memory answers = new uint256[](STATEFUL_RUNS);
+        answers[0] = _answers(tests, 0, l.beats);
+        for (uint256 run = 1; run < STATEFUL_RUNS; ++run) {
+            // Ends: RUN_SEED throws away two draws of the memory bit and none of the register or counter.
+            for (uint256 attempt = 0;; ++attempt) {
+                _drawRun(tests, lessonId, l, run, attempt);
+                answers[run] = _answers(tests, run, l.beats);
+                if (!_seenBefore(answers, run)) break;
+            }
+        }
+    }
+
+    /// Writes one drawn run into the table, one input byte and one output byte a row, with the model's
+    /// answers from a zero start.
+    function _drawRun(bytes memory tests, uint256 lessonId, LessonBook.Lesson memory l, uint256 run, uint256 attempt)
+        private
+        pure
+    {
+        uint256 word = drawnInputs(lessonId, run, attempt);
+        uint256 mask = (uint256(1) << l.nIn) - 1;
+        uint256 q = 0;
+        uint256 out;
+        for (uint256 beat = 0; beat < l.beats; ++beat) {
+            uint256 inputs = (word >> (beat * l.nIn)) & mask;
+            (out, q) = stateModel(lessonId, q, inputs);
+            uint256 offset = 2 * (run * l.beats + beat);
+            tests[offset] = bytes1(uint8(inputs));
+            tests[offset + 1] = bytes1(uint8(out));
+        }
+    }
+
+    /// A run's expected outputs, four bits a beat with the first beat lowest. None of these lessons
+    /// has more than four output pins, so two runs expect the same answer exactly when these match.
+    function _answers(bytes memory tests, uint256 run, uint256 beats) private pure returns (uint256 packed) {
+        for (uint256 beat = 0; beat < beats; ++beat) {
+            packed |= uint256(uint8(tests[2 * (run * beats + beat) + 1])) << (4 * beat);
+        }
+    }
+
+    function _seenBefore(uint256[] memory answers, uint256 run) private pure returns (bool) {
+        for (uint256 i = 0; i < run; ++i) {
+            if (answers[i] == answers[run]) return true;
+        }
+        return false;
     }
 
     function _sum(uint256 a, uint256 b, uint256 carry) private pure returns (uint256) {
