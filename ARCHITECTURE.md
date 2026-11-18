@@ -7,8 +7,9 @@ and recorded against the wallet that made it.
 Status on 16 November 2026: the whole course is live on X Layer mainnet. `SilluTreasury` created the
 Sillu processor on 13 November. On 16 November the `LessonBook`, `Credential`, `Grader` and `Fab` went
 live, the 16 lessons were added, a reference chip for every lesson was taped out through the Fab and
-passed the real Grader on chain, and every lesson went on sale at 0.004 OKB a chip. The free lessons
-open when the relay server exists; it is not built yet.
+passed the real Grader on chain, and every lesson went on sale at 0.004 OKB a chip. The relay server
+for the free lessons is deployed and closed; the free lessons open with the website. Since 18 November
+the operator of the LessonBook and the Fab is the payout wallet.
 
 ## 0. Live on X Layer mainnet (chain id 196)
 
