@@ -7,7 +7,8 @@ a change in TapeOut itself and four design decisions. Revision 3 followed the co
 section D, which says where each contract invariant is upheld and which test shows it. Revision 4
 followed the first independent review of the code and of this document, before any of the four
 course contracts was deployed. Revision 5 follows a security self-audit that attacked the live
-contracts and the relay on forks of X Layer. Revision 6 follows a line-by-line review of the relay.
+contracts and the relay on forks of X Layer. Revision 6 follows a line-by-line review of the relay
+and an independent audit of the contracts and the relay.
 
 Section C is the definition of done. Every change to a contract or the server names the invariant
 ids it touches and the file and function that upholds each one. Ids are never reused: a removed
@@ -30,6 +31,9 @@ and a transaction left pending across a restart that was sent again without bein
 2. R4 is restated: every free tape-out has a gas ceiling, and the dearest chip of each free lesson
    is measured to fit under it.
 3. R7 names what the host's live log view shows.
+4. After an independent audit on 18 November: R3 adds the recovery after a chain rollback; R4
+   names that only lessons 1 to 3 are free; R10 is new, so a stranger's refused requests cannot use
+   up the day of everyone behind one address, and the relay's own failures cost a learner nothing.
 
 ## What changed since revision 4
 
@@ -427,11 +431,16 @@ Off chain:
   left pending is simulated again before it is sent again; one that would now revert and that the
   node no longer holds is forgotten and its nonce reused. The sender signs nothing when the fee
   ceiling is below 1.25 times the base fee, and sends nothing after the caller has stopped waiting.
-  Its record of pending work and next nonce belongs to one relay key.
+  Its record of pending work and next nonce belongs to one relay key. When the chain's nonce is
+  below that record with nothing pending, the sender waits 10 blocks past the last one it saw mined,
+  then takes the chain as right: a transaction it saw mined was rolled back, and waiting longer
+  would refuse every learner for good.
 - R4. A stolen relay key can spend its own gas and at most one day's free cap. It cannot name a
   maker, pass a chip, move a ledger or change a setting. Its balance is kept to a few days of gas.
-  The relay's own sender gives no transaction more than 8 million gas, and the dearest chip of every
-  free lesson is estimated below that ceiling with a fifth to spare.
+  The relay's own sender gives no transaction more than 8 million gas. Only lessons 1 to 3 are free,
+  and the dearest chip of each is estimated below that ceiling with a fifth to spare. The Fab would
+  accept any lesson graded in its tape-out as free, so another lesson is marked free only after its
+  dearest chip is measured the same way; the larger ones need about twice the ceiling.
 - R5. When the cache, identity verification or the RPC is unavailable, the API refuses. Every
   request has a size cap, a schema with integer types and ranges, and a timeout.
 - R6. The relay never needs to call grade: only a lesson graded inside its tape-out can be marked
@@ -449,6 +458,11 @@ Off chain:
   asking anything outside. The switch is off until launch.
 - R9. Every route has a limit per client address that runs before any sign-in check, so requests
   that never sign in still cost a bounded amount.
+- R10. A learner's quota pays only for requests the relay could have sent. The per-address day is
+  counted only once the chain check has passed, so a stranger's refused requests never use it up for
+  everyone behind the same address. When the relay itself fails with nothing broadcast, every hit
+  that request spent is given back; a refusal for the learner's own design, tries or deadline is
+  not.
 
 ### Tutor
 - H1. The model sees only a prompt the server built from parsed values: lesson text from our own
@@ -622,7 +636,7 @@ duty of the docs page, not of a contract.
 | O1 | The constructors of `Grader` and `Fab` check each other's addresses and store them for good | `test_Wiring_IsFixedAndPointsAtTheSilluProcessor`, `test_Constructor_RefusesAGraderThatNamesAnotherFab`, `test_Constructor_RefusesACredentialThatNamesAnotherGrader` |
 | R1 | `packages/relay/src/signature.ts` `recoverLearner`; `chain.ts` `fabStatics` (the domain read from the Fab); `ratelimit.ts` `enforceRateLimits`, `clientIpKey`, `RateLimiter.hit` | `packages/relay/test`: `signature.test.ts`, `ratelimit.test.ts`, `route.test.ts` |
 | R2 | `privy.ts` `verifyPrivy` (both tokens, same user), `linkedWallets`; `signature.ts` `recoverLearner` | `privy.test.ts`, `route.test.ts` |
-| R3 | `sender.ts` `Sender.sendNow` (one queue; margin, fee headroom and caller deadline on the block it builds on; simulated from the relay address), `pickEndpoint`, `settlePending` with `stillPasses`, the stored record per relay key; `index.ts` `freeTapeOut` (the caller's deadline) | `sender.test.ts`; `route.test.ts`; `test/fork/free-tape-out.fork.test.ts` (a replay is refused with no transaction sent); `test/attack` deadline races |
+| R3 | `sender.ts` `Sender.sendNow` (one queue; margin, fee headroom and caller deadline on the block it builds on; simulated from the relay address), `pickEndpoint`, `settlePending` with `stillPasses`, the stored record per relay key, the reset after a rollback (`NONCE_RESET_BLOCKS`); `index.ts` `freeTapeOut` (the caller's deadline) | `sender.test.ts`; `route.test.ts`; `test/audit/relay-audit.test.ts` and `rollback.audit-fork.ts` (served again after a rollback); `test/fork/free-tape-out.fork.test.ts` (a replay is refused with no transaction sent); `test/attack` deadline races |
 | R4 | On chain: `Fab.tapeOutSponsored`, `_countFreeChip`. Off chain: `chain.ts` `GAS_LIMIT_CAP`, the sender's fee ceiling | `Fab.fork.t.sol` free-path tests; `sender.test.ts`; `free-tape-out.fork.test.ts` (the dearest chip of lessons 1 to 3 under the ceiling) |
 | R5 | `ratelimit.ts` (store error or slow), `privy.ts` `classify` (key list down), `chain.ts` (timeouts, no retries), `schema.ts` `readJsonBody` (8 KB counted while streaming) | `route.test.ts`, `privy.test.ts`, `schema.test.ts` |
 | R6 | `sender.ts` only ever encodes `tapeOutSponsored`; the relay has no grading call; `Fab.setFree` refuses a sampled lesson | `test_SetFree_RefusesALessonThatSamplesItsRuns` |
@@ -630,6 +644,7 @@ duty of the docs page, not of a contract.
 | O3 | The two-step hand-over (`Ownable2Step`); offered on 16 Nov | `test/attack/Wiring.t.sol`: `test_Operator_IsNoLongerTheDeployKey` |
 | R8 | `packages/relay/src/index.ts` `fetch`, `config.ts` `freePathOpen` | `route.test.ts`; `test/attack/limits.test.ts` |
 | R9 | `ratelimit.ts` `enforceIpMinuteLimit` (Cloudflare's rate-limit binding) | `route.test.ts`; live: 70 quick calls, refused from the 61st |
+| R10 | `index.ts` `freeTapeOut` (the order of spending, the give-back on the relay's own failures); `ratelimit.ts` `spendIdentityAndWallet`, `spendIpDay`, `giveBack`, `RateLimiter.giveBack`; `chain.ts` `preCheck` (reads the lesson) | `ratelimit.test.ts`; `test/audit/relay-audit.test.ts` (F2, F3, F4); `test/attack/limits.test.ts` |
 | O2 | `LessonBook.renounceOwnership` and `Fab.renounceOwnership` revert | `LessonBook.t.sol`: `test_RenounceOwnership_IsDisabled`; `Fab.fork.t.sol`: `test_RenounceOwnership_IsDisabled` |
 
 What the tests do not cover is written at the top of each test file.
