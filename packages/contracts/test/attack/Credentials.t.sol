@@ -11,6 +11,7 @@ import {ICircuits, ITransistors} from "../../src/interfaces/ITapeOut.sol";
 import {Course} from "../../script/course/Course.sol";
 import {Netlist} from "../../script/course/Netlist.sol";
 import {Chips} from "../../script/course/Chips.sol";
+import {CourseOrder} from "../CourseOrder.sol";
 
 /// A maker that is a contract: it tapes out through the Fab and can try to grade in the same call.
 contract ContractLearner {
@@ -126,16 +127,17 @@ contract CredentialsAttackTest is AttackFixture {
         return true;
     }
 
-    /// G6 on the live tables: for every one of the 16 lessons, a chip with the right pins that
-    /// answers all ones, and one that answers all zeros, fails. No lesson has a table a constant
-    /// passes, and none of the 32 wrong chips earns a credential.
+    /// G6 on the live tables: for every one of the 16 lessons of the course, at the ids it uses now,
+    /// a chip with the right pins that answers all ones, and one that answers all zeros, fails. No
+    /// lesson has a table a constant passes, and none of the 32 wrong chips earns a credential.
     function test_Wrong_AConstantChipFailsEveryLiveLesson() public {
-        _passCourse(attacker, 15);
+        _passCourse(attacker, Course.ALU);
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
         uint256 issued = credential.issued();
         for (uint256 k = 1; k <= Course.LESSONS; ++k) {
-            LessonBook.Lesson memory l = book.lesson(k);
+            LessonBook.Lesson memory l = book.lesson(lessons[k]);
             for (uint256 ones = 0; ones < 2; ++ones) {
-                uint256 id = _pay(attacker, k, ones == 1 ? _allOnes(l.nIn, l.nOut) : _allZeros(l.nIn, l.nOut));
+                uint256 id = _pay(attacker, lessons[k], ones == 1 ? _allOnes(l.nIn, l.nOut) : _allZeros(l.nIn, l.nOut));
                 Grader.Status status = _status(id);
                 if (status == Grader.Status.Waiting) status = _gradeSampled(id);
                 assertEq(uint8(status), uint8(Grader.Status.Failed), string.concat("a constant chip passed ", Course.name(k)));
@@ -143,8 +145,8 @@ contract CredentialsAttackTest is AttackFixture {
             }
         }
         assertEq(credential.issued(), issued, "a wrong chip earned a credential");
-        assertEq(grader.passOf(attacker, 16), 0, "lesson 16 passed without a computer");
-        assertEq(credential.tokenOf(attacker, 16), 0, "a lesson 16 credential without a computer");
+        assertEq(grader.passOf(attacker, lessons[Course.SILLU4]), 0, "the computer lesson passed without a computer");
+        assertEq(credential.tokenOf(attacker, lessons[Course.SILLU4]), 0, "a computer credential without a computer");
     }
 
     /// G3 and G6: the lesson's chosen cases are always run. An adder wrong on exactly one of them
@@ -264,9 +266,10 @@ contract CredentialsAttackTest is AttackFixture {
     /// share that would pass it is counted with the published rule, and 24 of the chips are really
     /// graded: each lives or dies exactly as the rule said.
     function test_Wrong_AnEighthWrongAluPassesNoMoreOftenThanPublished() public {
-        uint256[17] memory ids = _passCourse(attacker, 15);
-        LessonBook.Lesson memory l = book.lesson(Course.ALU);
-        bytes memory table = book.rowsOf(Course.ALU);
+        uint256[17] memory ids = _passCourse(attacker, Course.ALU);
+        uint256 alu = CourseOrder.lessonIds(book)[Course.ALU];
+        LessonBook.Lesson memory l = book.lesson(alu);
+        bytes memory table = book.rowsOf(alu);
 
         uint256 lucky;
         for (uint256 i = 0; i < 4000; ++i) {
@@ -278,7 +281,7 @@ contract CredentialsAttackTest is AttackFixture {
 
         uint256 passed;
         for (uint256 i = 0; i < 24; ++i) {
-            uint256 id = _pay(attacker, Course.ALU, _flippedAlu(ids[15]));
+            uint256 id = _pay(attacker, alu, _flippedAlu(ids[Course.ALU]));
             bytes32 blockHash = keccak256(abi.encode("graded", i));
             bool predicted = _aluMissesEveryWrongInput(table, id, blockHash, l);
             _reachSeed(id, blockHash);
@@ -310,8 +313,9 @@ contract CredentialsAttackTest is AttackFixture {
     /// that runs it. Three block hashes that draw a program without it and three that draw one with
     /// it are found with the published rule, and the six chips are graded: three pass, three fail.
     function test_Wrong_AComputerWrongOnOneInstructionPassesExactlyAsPublished() public {
-        uint256[17] memory ids = _passCourse(attacker, 16);
-        bytes memory table = book.rowsOf(Course.SILLU4);
+        uint256[17] memory ids = _passCourse(attacker, Course.SILLU4);
+        uint256 computer = CourseOrder.lessonIds(book)[Course.SILLU4];
+        bytes memory table = book.rowsOf(computer);
         (uint256 instruction, uint256 programsHit) = _instructionOnlyRandomProgramsRun(table);
         console.log("instruction no chosen program runs:", instruction);
         console.log("  random programs of 30 that run it:", programsHit);
@@ -332,7 +336,7 @@ contract CredentialsAttackTest is AttackFixture {
                 if (hit ? fails < 3 : passes < 3) break;
             }
             ++tried;
-            assertEq(_pay(attacker, Course.SILLU4, _flippedComputer(ids[16], instruction)), id, "chip id");
+            assertEq(_pay(attacker, computer, _flippedComputer(ids[Course.SILLU4], instruction)), id, "chip id");
             _reachSeed(id, blockHash);
             Grader.Status status = grader.grade(id);
             assertEq(uint8(status), uint8(hit ? Grader.Status.Failed : Grader.Status.Passed), "not what the published rule says");
@@ -354,7 +358,7 @@ contract CredentialsAttackTest is AttackFixture {
         }
     }
 
-    /// Whether a stored program of lesson 16 feeds the machine `instruction` on any of its 16 beats.
+    /// Whether a stored program of the Sillu-4 lesson feeds the machine `instruction` on any of its 16 beats.
     function _programRuns(bytes memory table, uint256 program, uint256 instruction) internal pure returns (bool) {
         for (uint256 beat = 0; beat < 16; ++beat) {
             if (uint8(table[3 * (program * 16 + beat)]) == instruction) return true;
@@ -406,10 +410,11 @@ contract CredentialsAttackTest is AttackFixture {
     function test_Required_SkippingAheadIsRefusedForEveryLesson() public {
         uint256 bemBefore = bem.balanceOf(address(fab));
         uint256 offered;
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
         for (uint256 k = 2; k <= Course.LESSONS; ++k) {
-            LessonBook.Lesson memory l = book.lesson(k);
-            offered += fab.priceOf(k);
-            bytes memory reason = _payRefused(attacker, k, _allOnes(l.nIn, l.nOut));
+            LessonBook.Lesson memory l = book.lesson(lessons[k]);
+            offered += fab.priceOf(lessons[k]);
+            bytes memory reason = _payRefused(attacker, lessons[k], _allOnes(l.nIn, l.nOut));
             assertEq(_selector(reason), Grader.MissingRequiredLesson.selector, string.concat("skipped into ", Course.name(k)));
         }
         assertEq(bem.balanceOf(address(fab)), bemBefore, "a refused chip spent the float");
@@ -511,25 +516,43 @@ contract CredentialsAttackTest is AttackFixture {
 
     /// A7, G14, G15 and L1 together, on the live course: a stranger copies all 16 reference designs
     /// from the public repository. Every copy passes, every one is marked as the same design as the
-    /// team's chip, through reused chips too, and none takes a record.
+    /// first chip of that design in its lesson, through reused chips too, and none takes a record.
+    /// In the 16 lessons as they went live that first chip is the team's. A lesson nobody has passed
+    /// with the reference design yet, as the course revision's lessons are until SeedCourse runs on
+    /// them, has no earlier chip: there the copy is itself the first of its design and may take the
+    /// empty record, which is asserted and printed. Before the revision there is no such lesson.
     function test_Copy_TheWholeCourseCopiedIsMarkedAndHoldsNoRecord() public {
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
         Grader.Record[17] memory before;
-        for (uint256 k = 1; k <= 16; ++k) {
-            before[k] = grader.recordOf(k);
+        for (uint256 k = 1; k <= Course.LESSONS; ++k) {
+            before[k] = grader.recordOf(lessons[k]);
         }
-        uint256[17] memory ids = _passCourse(attacker, 16);
-        for (uint256 k = 1; k <= 16; ++k) {
-            uint256 teamChip = grader.passOf(DEPLOYER, k);
-            assertEq(grader.sameDesignAs(ids[k]), teamChip, string.concat(Course.name(k), ": a copy was not marked"));
-            assertEq(grader.designOf(ids[k]), grader.designOf(teamChip), "same design");
-            Grader.Record memory r = grader.recordOf(k);
+        uint256[17] memory ids = _passCourse(attacker, Course.LESSONS);
+        uint256 firstOfTheirDesign;
+        for (uint256 k = 1; k <= Course.LESSONS; ++k) {
+            uint256 first = grader.firstOfDesign(lessons[k], grader.designOf(ids[k]));
+            if (first == ids[k]) {
+                assertEq(grader.sameDesignAs(ids[k]), 0, string.concat(Course.name(k), ": the first of a design marked as a copy"));
+                ++firstOfTheirDesign;
+                continue;
+            }
+            if (lessons[k] == k) assertEq(first, grader.passOf(DEPLOYER, k), string.concat(Course.name(k), ": not the team's design"));
+            assertEq(grader.sameDesignAs(ids[k]), first, string.concat(Course.name(k), ": a copy was not marked"));
+            assertEq(grader.designOf(ids[k]), grader.designOf(first), "same design");
+            Grader.Record memory r = grader.recordOf(lessons[k]);
             assertEq(r.circuitId, before[k].circuitId, string.concat(Course.name(k), ": a copy took the record"));
             assertEq(r.holder, before[k].holder, "record holder");
         }
         Grader.Pass[] memory passes = grader.passesOf(attacker);
-        assertEq(passes.length, 16, "16 passes");
-        for (uint256 i = 0; i < 16; ++i) {
-            assertGt(passes[i].sameDesignAs, 0, "a pass record hides that the chip is a copy");
+        assertEq(passes.length, Course.LESSONS, "16 passes");
+        uint256 unmarked;
+        for (uint256 i = 0; i < passes.length; ++i) {
+            if (passes[i].sameDesignAs == 0) ++unmarked;
+        }
+        assertEq(unmarked, firstOfTheirDesign, "a pass record hides that the chip is a copy");
+        console.log("copies that were the first of their design in their lesson:", firstOfTheirDesign);
+        if (lessons[Course.REVISED_FIRST] == Course.REVISED_FIRST) {
+            assertEq(firstOfTheirDesign, 0, "a lesson of the course as it went live has no team chip of the reference design");
         }
     }
 

@@ -13,6 +13,7 @@ import {Fab} from "../../src/Fab.sol";
 import {Course} from "../../script/course/Course.sol";
 import {Netlist} from "../../script/course/Netlist.sol";
 import {Chips} from "../../script/course/Chips.sol";
+import {CourseOrder} from "../CourseOrder.sol";
 
 contract WiringAttackTest is AttackFixture {
     function setUp() public {
@@ -76,10 +77,27 @@ contract WiringAttackTest is AttackFixture {
         assertLt(fixedAtDeploy, built.length / 4, string.concat(artifact, ": more differing bytes than deploy-time values explain"));
     }
 
-    /// G13 and L1: the 16 live lessons are, field for field and byte for byte, the course data in
-    /// script/course, which the public test passes reference chips through.
+    /// G13 and L1: every live lesson is, field for field and byte for byte, the course data in
+    /// script/course, which the public test passes reference chips through: the 16 lessons as they
+    /// went live, and once the course revision has run, the five that replaced lessons 12 to 16,
+    /// found by following the course in order.
     function test_Live_LessonsAreTheCourseDataInThisRepository() public view {
-        assertEq(book.lessonCount(), Course.LESSONS, "16 lessons");
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
+        bool revised = lessons[Course.REVISED_FIRST] != Course.REVISED_FIRST;
+        assertEq(
+            book.lessonCount(),
+            revised ? Course.LESSONS + Course.REVISED_LESSONS : Course.LESSONS,
+            "the 16 lessons, and the revision's five once it has run"
+        );
+        for (uint256 k = Course.REVISED_FIRST; revised && k <= Course.LESSONS; ++k) {
+            (LessonBook.Lesson memory want, bytes memory tests) = Course.revisedLesson(k);
+            assertEq(keccak256(abi.encode(book.lesson(lessons[k]))), keccak256(abi.encode(want)), string.concat(Course.name(k), ": revised limits"));
+            assertEq(keccak256(book.rowsOf(lessons[k])), keccak256(tests), string.concat(Course.name(k), ": revised test table"));
+            assertEq(book.nameOf(lessons[k]), Course.name(k), "revised name");
+            uint256[] memory required = book.requiredLessons(lessons[k]);
+            assertEq(required.length, 1, "one required lesson");
+            assertEq(required[0], lessons[k - 1], string.concat(Course.name(k), ": requires the lesson before it"));
+        }
         for (uint256 k = 1; k <= Course.LESSONS; ++k) {
             (LessonBook.Lesson memory want, bytes memory tests) = Course.lesson(k);
             LessonBook.Lesson memory got = book.lesson(k);
@@ -217,8 +235,9 @@ contract WiringAttackTest is AttackFixture {
     /// a maker, a result, a lesson, the wiring or the payout address has moved.
     function test_Operator_NoSettingTouchesAMakerAResultALessonOrTheWiring() public {
         bytes32 before = _fingerprint();
+        uint256 computer = CourseOrder.lessonIds(book)[Course.SILLU4];
         vm.startPrank(operator);
-        for (uint256 k = 1; k <= 16; ++k) {
+        for (uint256 k = 1; k <= book.lessonCount(); ++k) {
             fab.setPrice(k, type(uint256).max);
             if (book.lesson(k).tests == 0) fab.setFree(k, true);
         }
@@ -231,7 +250,7 @@ contract WiringAttackTest is AttackFixture {
         fab.withdrawFloat(fab.okbFloat(), bem.balanceOf(address(fab)));
         vm.stopPrank();
         vm.prank(book.owner());
-        book.retire(16);
+        book.retire(computer);
         assertEq(_fingerprint(), before, "an operator setting changed a maker, a result, a lesson or the wiring");
     }
 
@@ -248,7 +267,7 @@ contract WiringAttackTest is AttackFixture {
             (address maker, uint256 lessonId) = fab.chipOf(id);
             h = keccak256(abi.encode(h, maker, lessonId, grader.chip(id), grader.sameDesignAs(id), grader.designOf(id)));
         }
-        for (uint256 k = 1; k <= 16; ++k) {
+        for (uint256 k = 1; k <= book.lessonCount(); ++k) {
             LessonBook.Lesson memory l = book.lesson(k);
             l.retired = false;
             h = keccak256(abi.encode(h, l, book.rowsOf(k), book.requiredLessons(k), grader.recordOf(k)));
@@ -344,28 +363,32 @@ contract WiringAttackTest is AttackFixture {
         assertEq(fab.payout(), PAYOUT, "the money can still only go to the payout wallet");
     }
 
-    /// O2 names retiring a lesson. Carried out in full: 16 transactions end the course for every
-    /// new chip, and no function brings a lesson back.
+    /// O2 names retiring a lesson. Carried out in full: one transaction per live lesson ends the
+    /// course for every new chip, and no function brings a lesson back.
     function test_Documented_OperatorKey_CanRetireEveryLessonForGood() public {
         _fundFloats();
+        uint256 computer = CourseOrder.lessonIds(book)[Course.SILLU4];
         vm.startPrank(book.owner());
-        for (uint256 k = 1; k <= 16; ++k) {
+        for (uint256 k = 1; k <= book.lessonCount(); ++k) {
             if (!book.lesson(k).retired) book.retire(k);
         }
         vm.stopPrank();
 
         bytes memory reason = _payRefused(attacker, Course.NOT, Chips.notGate());
         assertEq(_selector(reason), Fab.LessonRetired.selector, "a retired lesson took a chip");
+        reason = _payRefused(attacker, computer, _allZeros(7, 9));
+        assertEq(reason, abi.encodeWithSelector(Fab.LessonRetired.selector, computer), "the course's last lesson took a chip");
         assertEq(grader.passOf(DEPLOYER, 16), 19, "passes already made stay");
         assertEq(credential.ownerOf(credential.tokenOf(DEPLOYER, 16)), DEPLOYER, "and so do credentials");
     }
 
     /// O2 names adding a lesson with wrong tests. Carried out: the operator key adds a lesson that
     /// borrows a real lesson's name, requires nothing and is passed by one NAND gate, and receives
-    /// a credential whose metadata reads "Sillu: Sillu-4 computer". Only the lesson number, 17,
-    /// tells it from the real one.
+    /// a credential whose metadata reads "Sillu: Sillu-4 computer". Only its lesson number, the
+    /// next free one, tells it from the real one.
     function test_Documented_OperatorKey_CanMintALookAlikeCredential() public {
         _fundFloats();
+        uint256 computer = CourseOrder.lessonIds(book)[Course.SILLU4];
         (LessonBook.Lesson memory l, bytes memory tests) = Course.lesson(Course.NOT);
         vm.startPrank(operator);
         uint256 fake = book.addLesson("Sillu-4 computer", l, tests, new uint256[](0));
@@ -376,9 +399,10 @@ contract WiringAttackTest is AttackFixture {
         uint256 token = credential.tokenOf(attacker, fake);
         assertEq(grader.passedBy(chip), attacker, "passed the look-alike lesson");
         assertEq(credential.ownerOf(token), attacker, "holds a credential for it");
-        assertEq(book.nameOf(fake), book.nameOf(16), "under the real lesson's name");
-        assertEq(fake, 17, "told apart only by its number");
-        assertEq(credential.tokenOf(attacker, 16), 0, "the real lesson 16 has no credential for this wallet");
+        assertEq(book.nameOf(fake), book.nameOf(computer), "under the real lesson's name");
+        assertEq(fake, book.lessonCount(), "told apart only by its number");
+        assertTrue(fake != computer, "a new lesson, not the real one");
+        assertEq(credential.tokenOf(attacker, computer), 0, "the real computer lesson has no credential for this wallet");
     }
 
     /// O2 names the relay and the daily cap. Carried out with funded floats: the operator key names

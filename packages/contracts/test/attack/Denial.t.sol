@@ -11,6 +11,7 @@ import {ICircuits} from "../../src/interfaces/ITapeOut.sol";
 import {Course} from "../../script/course/Course.sol";
 import {Netlist} from "../../script/course/Netlist.sol";
 import {Chips} from "../../script/course/Chips.sol";
+import {CourseOrder} from "../CourseOrder.sol";
 
 /// Calls grade with exactly the gas its sender names, the way a griefing contract would.
 contract StarvingCaller {
@@ -133,8 +134,9 @@ contract DenialAttackTest is AttackFixture {
     /// and less gas. No call writes a fail. Then the same chip graded in pieces of 6M gas reaches
     /// the same pass as one call (G16).
     function test_Gas_StarvingALiveSillu4ChipNeverRecordsAFail() public {
-        uint256[17] memory ids = _passCourse(attacker, 15);
-        uint256 id = _pay(attacker, 16, Course.referenceChip(16, address(circuits), ids));
+        uint256[17] memory ids = _passCourse(attacker, Course.ALU);
+        uint256 computer = CourseOrder.lessonIds(book)[Course.SILLU4];
+        uint256 id = _pay(attacker, computer, Course.referenceChip(Course.SILLU4, address(circuits), ids));
         _reachSeed(id, SEED_HASH);
         uint256 start = vm.snapshotState();
 
@@ -176,22 +178,23 @@ contract DenialAttackTest is AttackFixture {
             ++calls;
             assertLt(calls, 200, "grading in pieces did not finish");
         }
-        console.log("grading calls of 6M gas needed to pass lesson 16:", calls);
-        assertEq(grader.passOf(attacker, 16), id, "passed in pieces as in one call");
+        console.log("grading calls of 6M gas needed to pass the Sillu-4 lesson:", calls);
+        assertEq(grader.passOf(attacker, computer), id, "passed in pieces as in one call");
     }
 
     /// G4 says a result never depends on who calls. A caller can change one thing the Grader does
     /// not control: whether the chip's storage was already read in the same transaction. For the
-    /// reference chips of the three sampled lessons, and for a wrong chip, warming the chip first
-    /// changes the gas and never the result.
+    /// reference chips of the adder, ALU and Sillu-4 lessons, which sample their runs, and for a
+    /// wrong chip, warming the chip first changes the gas and never the result.
     function test_Gas_WarmingAChipFirstNeverChangesItsResult() public {
-        uint256[17] memory ids = _passCourse(attacker, 15);
+        uint256[17] memory ids = _passCourse(attacker, Course.ALU);
+        uint256[17] memory course = CourseOrder.lessonIds(book);
         uint256[4] memory chips;
-        uint256[4] memory lessons = [uint256(8), 15, 16, 8];
-        chips[0] = _pay(attacker, 8, Course.referenceChip(8, address(circuits), ids));
-        chips[1] = _pay(attacker, 15, Course.referenceChip(15, address(circuits), ids));
-        chips[2] = _pay(attacker, 16, Course.referenceChip(16, address(circuits), ids));
-        chips[3] = _pay(attacker, 8, _allOnes(9, 5));
+        uint256[4] memory lessons = [course[Course.ADDER4], course[Course.ALU], course[Course.SILLU4], course[Course.ADDER4]];
+        chips[0] = _pay(attacker, lessons[0], Course.referenceChip(Course.ADDER4, address(circuits), ids));
+        chips[1] = _pay(attacker, lessons[1], Course.referenceChip(Course.ALU, address(circuits), ids));
+        chips[2] = _pay(attacker, lessons[2], Course.referenceChip(Course.SILLU4, address(circuits), ids));
+        chips[3] = _pay(attacker, lessons[3], _allOnes(9, 5));
         _reachSeed(chips[0], SEED_HASH);
 
         for (uint256 i = 0; i < chips.length; ++i) {
@@ -213,17 +216,20 @@ contract DenialAttackTest is AttackFixture {
     /// room in the course, is a correct register wrapped eight times over, each wrapper a chip that
     /// passed in its own right. The bottom holds the lesson's whole memory limit, so every level
     /// copies all of it on every beat, and idle gates fill the lesson's gate limit to the last one.
-    /// All nine pass inside their tape-outs, each run given exactly the lesson's allowance.
+    /// All nine pass, each run given exactly the lesson's allowance: inside their tape-outs while
+    /// lesson 13 is the course's register, after the seed block once the revision has replaced it.
     function test_Gas_TheDeepestRealNestingOfTheRegisterLessonStillPasses() public {
         (uint256 used, uint256 allowance) = _deepestRegister();
         assertLt(used, allowance, "a correct chip within the limits outruns its allowance");
     }
 
     /// This chip, which the live Grader accepted and passed, is dearer than the dearest shape the
-    /// allowance test measured: its cold beat uses 1/1.48 of the register lesson's allowance, under
-    /// the 1.5 that G17 promised. The lesson data is live and cannot change, so G17 is restated as
-    /// 1.48 for lesson 13. Held here: the chip still finishes on its allowance, with that margin.
-    function test_Documented_TheRegisterLessonMarginIsOnePointFourEight() public {
+    /// allowance test measured: its cold beat uses 1/1.48 of lesson 13's allowance, under the 1.5
+    /// that G17 promised. That lesson's data cannot change, so G17 is restated as 1.48 for lesson
+    /// 13. The course revision's register gives 1,216,800 a beat, about 1.9 for the same chip.
+    /// Held here for whichever register the course uses: the chip finishes on its allowance, with
+    /// at least the restated margin.
+    function test_Documented_TheRegisterLessonMarginIsAtLeastOnePointFourEight() public {
         (uint256 used, uint256 allowance) = _deepestRegister();
         uint256 id = circuits.nextId();
         bytes memory beat = abi.encodeCall(ICircuits.step, (id, _ones(8), _ones(5)));
@@ -233,15 +239,22 @@ contract DenialAttackTest is AttackFixture {
         assertGe(allowance * 100, used * 145, "the register lesson's margin fell below the restated 1.48");
     }
 
+    /// The chip's result, graded after its seed block when its lesson samples its runs.
+    function _result(uint256 id) internal returns (Grader.Status status) {
+        status = _status(id);
+        if (status == Grader.Status.Waiting) status = _gradeSampled(id);
+    }
+
     function _deepestRegister() internal returns (uint256 used, uint256 allowance) {
-        _passCourse(attacker, 12);
-        LessonBook.Lesson memory l = book.lesson(Course.REGISTER4);
-        uint256 id = _pay(attacker, Course.REGISTER4, _flatRegister(l.maxStateBits - 4));
-        assertEq(uint8(_status(id)), uint8(Grader.Status.Passed), "the flat register is a correct register");
+        _passCourse(attacker, Course.MEMORY_BIT);
+        uint256 register = CourseOrder.lessonIds(book)[Course.REGISTER4];
+        LessonBook.Lesson memory l = book.lesson(register);
+        uint256 id = _pay(attacker, register, _flatRegister(l.maxStateBits - 4));
+        assertEq(uint8(_result(id)), uint8(Grader.Status.Passed), "the flat register is a correct register");
 
         for (uint256 level = 1; level <= l.maxReuses; ++level) {
-            id = _pay(attacker, Course.REGISTER4, _paddedWrapper(id, 5, 4, level <= 3 ? 5 : 4));
-            assertEq(uint8(_status(id)), uint8(Grader.Status.Passed), "a correct chip failed for want of gas");
+            id = _pay(attacker, register, _paddedWrapper(id, 5, 4, level <= 3 ? 5 : 4));
+            assertEq(uint8(_result(id)), uint8(Grader.Status.Passed), "a correct chip failed for want of gas");
         }
         assertEq(grader.chip(id).reuses, l.maxReuses, "nested to the lesson's limit");
         (,, uint32 stateBits, uint32 gates) = circuits.circuitInfo(id);
@@ -282,11 +295,12 @@ contract DenialAttackTest is AttackFixture {
     /// And for Sillu-4: the reference computer, already nine chips deep in places, wrapped until
     /// its count of reused chips reaches the lesson's limit of 20.
     function test_Gas_TheDeepestRealNestingOfTheComputerLessonStillPasses() public {
-        uint256[17] memory ids = _passCourse(attacker, 16);
-        LessonBook.Lesson memory l = book.lesson(Course.SILLU4);
-        uint256 id = ids[16];
+        uint256[17] memory ids = _passCourse(attacker, Course.SILLU4);
+        uint256 computer = CourseOrder.lessonIds(book)[Course.SILLU4];
+        LessonBook.Lesson memory l = book.lesson(computer);
+        uint256 id = ids[Course.SILLU4];
         while (grader.chip(id).reuses < l.maxReuses) {
-            id = _pay(attacker, Course.SILLU4, _paddedWrapper(id, 7, 9, 16));
+            id = _pay(attacker, computer, _paddedWrapper(id, 7, 9, 16));
             assertEq(uint8(_gradeSampled(id)), uint8(Grader.Status.Passed), "a correct chip failed for want of gas");
         }
         (,, uint32 stateBits, uint32 gates) = circuits.circuitInfo(id);

@@ -12,6 +12,7 @@ import {NetlistReader} from "../../src/NetlistReader.sol";
 import {Course} from "../../script/course/Course.sol";
 import {Netlist} from "../../script/course/Netlist.sol";
 import {Chips} from "../../script/course/Chips.sol";
+import {CourseOrder} from "../CourseOrder.sol";
 
 interface IPartsTransfer {
     function safeTransferFrom(address from, address to, uint256 id, uint256 value, bytes calldata data) external;
@@ -114,6 +115,7 @@ contract MoneyAttackTest is AttackFixture {
     /// what its two ledgers say.
     function test_Paid_EveryChipOfTheCourseMovesExactlyPriceFeeAndParts() public {
         uint256[17] memory ids;
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
         uint256 mostBem;
         for (uint256 k = 1; k <= Course.LESSONS; ++k) {
             Netlist.Chip memory chip = Course.referenceChip(k, address(circuits), ids);
@@ -121,11 +123,11 @@ contract MoneyAttackTest is AttackFixture {
             uint256 okbFloat = fab.okbFloat();
             uint256 bemFloat = bem.balanceOf(address(fab));
 
-            ids[k] = _passLesson(attacker, k, ids);
+            ids[k] = _passLesson(attacker, k, ids, lessons[k]);
 
             uint256 kinds = (chip.nands == 0 ? 0 : 1) + (chip.latches == 0 ? 0 : 1);
             uint256 bemSpent = bemFloat - bem.balanceOf(address(fab));
-            assertEq(fab.okbIncome() - income, fab.priceOf(k) - tapeoutFee, "income is not the price less TapeOut's fee");
+            assertEq(fab.okbIncome() - income, fab.priceOf(lessons[k]) - tapeoutFee, "income is not the price less TapeOut's fee");
             assertEq(fab.okbFloat(), okbFloat, "a paid chip touched the OKB float");
             assertEq(bemSpent, parts.mintPrice() * (chip.nands + chip.latches) + parts.protocolFee() * kinds, "BEM spent");
             assertLe(bemSpent, fab.maxBemPerChip(), "a chip cost more BEM than the ceiling");

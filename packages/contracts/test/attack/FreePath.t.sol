@@ -11,6 +11,7 @@ import {Fab} from "../../src/Fab.sol";
 import {Course} from "../../script/course/Course.sol";
 import {Netlist} from "../../script/course/Netlist.sol";
 import {Chips} from "../../script/course/Chips.sol";
+import {CourseOrder} from "../CourseOrder.sol";
 
 /// A contract wallet in the ERC-1271 style: it would vouch for anything its owner signed.
 contract ContractWallet {
@@ -82,13 +83,18 @@ contract FreePathAttackTest is AttackFixture {
         bytes memory reason = _sponsorRefused(relay, design, _signature(ATTACKER_KEY, design), xor.nl);
         assertEq(reason, abi.encodeWithSelector(Fab.LessonNotFree.selector, Course.XOR), "a lesson not marked free was sponsored");
 
-        uint256[3] memory sampled = [uint256(8), 15, 16];
-        vm.startPrank(operator);
-        for (uint256 i = 0; i < 3; ++i) {
-            vm.expectRevert(abi.encodeWithSelector(Fab.LessonNotGradedInTapeOut.selector, sampled[i]));
-            fab.setFree(sampled[i], true);
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
+        uint256 sampled;
+        for (uint256 k = 1; k <= Course.LESSONS; ++k) {
+            if (book.lesson(lessons[k]).tests == 0) continue;
+            vm.prank(operator);
+            vm.expectRevert(abi.encodeWithSelector(Fab.LessonNotGradedInTapeOut.selector, lessons[k]));
+            fab.setFree(lessons[k], true);
+            ++sampled;
         }
-        vm.stopPrank();
+        // The adder, the ALU and Sillu-4 sample their runs; after the revision the memory bit, the
+        // register and the counter do too.
+        assertGe(sampled, 3, "fewer sampled lessons than the course has");
     }
 
     // ---------------------------------------------------------------- the signature (S1)
