@@ -10,6 +10,20 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter", "Sender"] }],
+  // What Cloudflare keeps. Workers Logs stores only our own log lines, which hold no header, token or
+  // client address. Invocation logs are off: they carry the request and Cloudflare's metadata about
+  // it. Traces are off, and query strings are dropped from any request URL logged. Cloudflare keeps
+  // stored logs for 7 days on Workers Paid; that period is fixed and cannot be set here. Live viewing
+  // (wrangler tail, the dashboard's Live view) always shows each request with its headers and
+  // Cloudflare's request data, including the client address, to whoever on the account is watching.
+  // It stores nothing and cannot be switched off.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false, "persist": true },
+    "traces": { "enabled": false }
+  },
   // The outer limit, checked on every route before any sign-in or outside call: 60 requests a minute
   // per client address. Cloudflare's own binding, approximate and counted per location, which is
   // enough for this layer. The exact limits per identity, wallet and address are the RateLimiter's.
