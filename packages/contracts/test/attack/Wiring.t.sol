@@ -121,14 +121,13 @@ contract WiringAttackTest is AttackFixture {
     /// The finding this audit raises about the operator: while this test fails, the key that
     /// deployed the course from a development machine still holds every operator power listed
     /// below. It passes once the hand-over to the payout wallet has been accepted on chain.
-    /// Finding 1 of the audit: the deploy key must not stay the operator. Since 16 Nov 2026 both
-    /// contracts are offered to the payout wallet, and the deploy key's power ends when that wallet
-    /// accepts. Until then the only state allowed is that offer, made to that wallet and no other.
+    /// Finding 1 of the audit: the deploy key must not stay the operator. Both contracts were handed
+    /// to the payout wallet, which accepted on 18 Nov 2026; nothing is left on offer.
     function test_Operator_IsNoLongerTheDeployKey() public view {
-        if (fab.owner() == DEPLOYER) assertEq(fab.pendingOwner(), PAYOUT, "the Fab is not offered to the payout wallet");
-        if (book.owner() == DEPLOYER) assertEq(book.pendingOwner(), PAYOUT, "the LessonBook is not offered to the payout wallet");
-        assertTrue(fab.owner() == DEPLOYER || fab.owner() == PAYOUT, "the Fab's operator is a third wallet");
-        assertTrue(book.owner() == DEPLOYER || book.owner() == PAYOUT, "the LessonBook's operator is a third wallet");
+        assertEq(fab.owner(), PAYOUT, "the Fab's operator is not the payout wallet");
+        assertEq(book.owner(), PAYOUT, "the LessonBook's operator is not the payout wallet");
+        assertEq(fab.pendingOwner(), address(0), "the Fab is still on offer");
+        assertEq(book.pendingOwner(), address(0), "the LessonBook is still on offer");
     }
 
     function testFuzz_Stranger_HasNoOperatorPower(address who) public {
@@ -186,6 +185,8 @@ contract WiringAttackTest is AttackFixture {
     /// and the wallet offered can do nothing until it accepts.
     function test_HandOver_AWrongOfferTakesNothingAndCanBeReplaced() public {
         address dead = address(0xdead);
+        // The operator is the payout wallet since 18 Nov 2026, so the hand-on goes to a third wallet.
+        address next = makeAddr("next operator");
         vm.prank(operator);
         fab.transferOwnership(dead);
         assertEq(fab.owner(), operator, "an offer alone moved the role");
@@ -199,14 +200,14 @@ contract WiringAttackTest is AttackFixture {
         fab.acceptOwnership();
 
         vm.prank(operator);
-        fab.transferOwnership(PAYOUT);
+        fab.transferOwnership(next);
         vm.prank(dead);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, dead));
         fab.acceptOwnership();
 
-        vm.prank(PAYOUT);
+        vm.prank(next);
         fab.acceptOwnership();
-        assertEq(fab.owner(), PAYOUT, "the wallet offered last holds the role");
+        assertEq(fab.owner(), next, "the wallet offered last holds the role");
         vm.prank(operator);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, operator));
         fab.pause();

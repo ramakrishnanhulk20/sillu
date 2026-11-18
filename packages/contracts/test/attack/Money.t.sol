@@ -347,7 +347,9 @@ contract MoneyAttackTest is AttackFixture {
 
         assertEq(PAYOUT.balance - payoutOkb, income + okbFloat / 2, "OKB to payout");
         assertEq(bem.balanceOf(PAYOUT) - payoutBem, bemFloat / 2, "BEM to payout");
-        assertEq(operator.balance, operatorOkb, "the operator key received OKB");
+        // Since 18 Nov 2026 the operator is the payout wallet itself, so this only means something
+        // while the two differ; the two lines above already pin where every coin went.
+        if (operator != PAYOUT) assertEq(operator.balance, operatorOkb, "the operator key received OKB");
         assertEq(fab.okbIncome(), 0, "income ledger");
         assertEq(fab.okbFloat(), okbFloat - okbFloat / 2, "float ledger");
         _ledgersHold();
