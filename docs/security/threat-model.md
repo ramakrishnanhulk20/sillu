@@ -1,19 +1,35 @@
 # Sillu threat model
 
-Revision 5, 16 November 2026. Revision 1 was written on 2 November, before any contract code, from a
+Revision 6, 18 November 2026. Revision 1 was written on 2 November, before any contract code, from a
 plain description of what the system does with security left out on purpose. Method: the threat
 model pass from the Monad Foundation's article on writing secure code with LLMs. Revision 2 followed
 a change in TapeOut itself and four design decisions. Revision 3 followed the contract code and added
 section D, which says where each contract invariant is upheld and which test shows it. Revision 4
 followed the first independent review of the code and of this document, before any of the four
 course contracts was deployed. Revision 5 follows a security self-audit that attacked the live
-contracts and the relay on forks of X Layer.
+contracts and the relay on forks of X Layer. Revision 6 follows a line-by-line review of the relay.
 
 Section C is the definition of done. Every change to a contract or the server names the invariant
 ids it touches and the file and function that upholds each one. Ids are never reused: a removed
 invariant keeps its number and says why it went.
 
 The system this describes is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
+## What changed since revision 5
+
+A second reader went through the relay line by line on 18 November. It found no way to pass a
+lesson without the work or to move money, and two ways the relay could pay gas for a transaction
+that was bound to fail: a request that waited in the queue until its deadline was inside the margin,
+and a transaction left pending across a restart that was sent again without being checked again.
+
+1. R3 is restated. The margin and the fee headroom are checked on the block the sender builds on,
+   not only when the request arrives. A pending transaction is simulated again before it is sent
+   again. Each send uses one endpoint, never behind the last block the sender saw mined, and a
+   request whose caller has stopped waiting is never sent. The sender's own record is kept per
+   relay key, so a new key starts clean.
+2. R4 is restated: every free tape-out has a gas ceiling, and the dearest chip of each free lesson
+   is measured to fit under it.
+3. R7 names what the host's live log view shows.
 
 ## What changed since revision 4
 
@@ -405,9 +421,17 @@ Off chain:
 - R2. An identity can ask for a free tape-out only for a wallet linked to it.
 - R3. The relay never broadcasts a transaction that fails simulation at the latest block, nor one
   whose signed deadline is less than 60 seconds ahead of the chain's clock, so that it cannot pass
-  simulation and expire before it is mined.
+  simulation and expire before it is mined. Both checks run on the block the sender builds that
+  transaction on, after any wait in its queue, and on the one endpoint it uses for that whole send,
+  which is never behind the last block it saw one of its own transactions mined in. A transaction
+  left pending is simulated again before it is sent again; one that would now revert and that the
+  node no longer holds is forgotten and its nonce reused. The sender signs nothing when the fee
+  ceiling is below 1.25 times the base fee, and sends nothing after the caller has stopped waiting.
+  Its record of pending work and next nonce belongs to one relay key.
 - R4. A stolen relay key can spend its own gas and at most one day's free cap. It cannot name a
   maker, pass a chip, move a ledger or change a setting. Its balance is kept to a few days of gas.
+  The relay's own sender gives no transaction more than 8 million gas, and the dearest chip of every
+  free lesson is estimated below that ceiling with a fifth to spare.
 - R5. When the cache, identity verification or the RPC is unavailable, the API refuses. Every
   request has a size cap, a schema with integer types and ranges, and a timeout.
 - R6. The relay never needs to call grade: only a lesson graded inside its tape-out can be marked
@@ -416,7 +440,11 @@ Off chain:
 - R7. The relay key exists only in the host's secret store: it was made there and never written to
   a file. Local development and tests use a key made fresh for each run. No secret reaches a public
   variable, the client bundle, a log line or an error sent to a client. Error text from providers
-  and the RPC is never passed through.
+  and the RPC is never passed through. The host stores only the relay's own log lines, for 7 days;
+  its invocation logs and traces are off and query strings are dropped. Its live view, which stores
+  nothing and cannot be switched off, shows each request with its headers, including a learner's
+  short-lived sign-in token, to whoever on the host account is watching. That account is the
+  operator's alone.
 - R8. The relay refuses every free tape-out while its switch is off, before reading the request or
   asking anything outside. The switch is off until launch.
 - R9. Every route has a limit per client address that runs before any sign-in check, so requests
@@ -594,8 +622,8 @@ duty of the docs page, not of a contract.
 | O1 | The constructors of `Grader` and `Fab` check each other's addresses and store them for good | `test_Wiring_IsFixedAndPointsAtTheSilluProcessor`, `test_Constructor_RefusesAGraderThatNamesAnotherFab`, `test_Constructor_RefusesACredentialThatNamesAnotherGrader` |
 | R1 | `packages/relay/src/signature.ts` `recoverLearner`; `chain.ts` `fabStatics` (the domain read from the Fab); `ratelimit.ts` `enforceRateLimits`, `clientIpKey`, `RateLimiter.hit` | `packages/relay/test`: `signature.test.ts`, `ratelimit.test.ts`, `route.test.ts` |
 | R2 | `privy.ts` `verifyPrivy` (both tokens, same user), `linkedWallets`; `signature.ts` `recoverLearner` | `privy.test.ts`, `route.test.ts` |
-| R3 | `sender.ts` `Sender.sendNow`: simulated at the latest block from the relay address, one queue for every send | `sender.test.ts`; `test/fork/free-tape-out.fork.test.ts` (a replay is refused with no transaction sent) |
-| R4 | On chain: `Fab.tapeOutSponsored`, `_countFreeChip`. Off chain: the sender's gas and fee caps | `Fab.fork.t.sol` free-path tests; `sender.test.ts` |
+| R3 | `sender.ts` `Sender.sendNow` (one queue; margin, fee headroom and caller deadline on the block it builds on; simulated from the relay address), `pickEndpoint`, `settlePending` with `stillPasses`, the stored record per relay key; `index.ts` `freeTapeOut` (the caller's deadline) | `sender.test.ts`; `route.test.ts`; `test/fork/free-tape-out.fork.test.ts` (a replay is refused with no transaction sent); `test/attack` deadline races |
+| R4 | On chain: `Fab.tapeOutSponsored`, `_countFreeChip`. Off chain: `chain.ts` `GAS_LIMIT_CAP`, the sender's fee ceiling | `Fab.fork.t.sol` free-path tests; `sender.test.ts`; `free-tape-out.fork.test.ts` (the dearest chip of lessons 1 to 3 under the ceiling) |
 | R5 | `ratelimit.ts` (store error or slow), `privy.ts` `classify` (key list down), `chain.ts` (timeouts, no retries), `schema.ts` `readJsonBody` (8 KB counted while streaming) | `route.test.ts`, `privy.test.ts`, `schema.test.ts` |
 | R6 | `sender.ts` only ever encodes `tapeOutSponsored`; the relay has no grading call; `Fab.setFree` refuses a sampled lesson | `test_SetFree_RefusesALessonThatSamplesItsRuns` |
 | R7 | `errors.ts` `toRelayError`; `index.ts` `respond`, `refuse` (the body is only a fixed code); `log.ts` `logLine` | `route.test.ts` ("the log line") |
