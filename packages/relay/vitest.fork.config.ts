@@ -5,9 +5,10 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 // A throwaway relay key made fresh for each run and never written down: the fork test has the fork's
 // Fab name its address as the relay. The production key lives only in Cloudflare's secret store.
 const relayKey = generatePrivateKey();
-// wrangler.jsonc requires this secret, and the plugin looks for it in the environment first: the
-// throwaway goes there too, so nothing suggests putting a key in .dev.vars or .env.
-process.env.RELAY_PRIVATE_KEY = relayKey;
+// The plugin asks wrangler for local variables, and wrangler would read packages/relay/.env for them.
+// This switch stops it; the Worker's settings here come only from the bindings below. Wrangler then
+// warns that the required secret is missing: the bindings supply it for every test.
+process.env.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV = "false";
 
 export default defineConfig({
   plugins: [

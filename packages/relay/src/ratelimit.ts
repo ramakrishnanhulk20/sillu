@@ -11,8 +11,17 @@ export interface Window {
   max: number;
 }
 
-/** What one hit came to. Returned rather than thrown, so a refusal never surfaces as an RPC error. */
-export type HitResult = "ok" | "full" | "invalid";
+/**
+ * What one hit came to. Returned rather than thrown, so a refusal never surfaces as an RPC error. A
+ * recorded hit carries the time it was recorded at, which giveBack takes to undo it.
+ */
+export type HitResult = { result: "ok"; at: number } | { result: "full" } | { result: "invalid" };
+
+/** One hit a request spent, kept so the request can give it back. */
+export interface Spent {
+  name: string;
+  at: number;
+}
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -32,7 +41,7 @@ export class RateLimiter extends DurableObject<RelayEnv> {
   /**
    * Records a hit if every window still has room.
    * @param windows One to four windows, each up to a week long, each allowing 1 to 100,000 hits.
-   * @returns "ok" when the hit was recorded, "full" when a window is full (nothing is recorded), and
+   * @returns "ok" with the time recorded, "full" when a window is full (nothing is recorded), and
    *          "invalid" for malformed windows, which the caller treats as a store failure.
    */
   hit(windows: Window[]): HitResult {
@@ -42,7 +51,7 @@ export class RateLimiter extends DurableObject<RelayEnv> {
       windows.length > 4 ||
       !windows.every((w) => Number.isInteger(w.ms) && w.ms > 0 && w.ms <= 7 * DAY && Number.isInteger(w.max) && w.max > 0 && w.max <= 100_000)
     ) {
-      return "invalid";
+      return { result: "invalid" };
     }
     const now = Date.now();
     const longest = Math.max(...windows.map((w) => w.ms));
@@ -51,10 +60,25 @@ export class RateLimiter extends DurableObject<RelayEnv> {
       sql.exec("DELETE FROM hits WHERE at <= ?", now - longest);
       for (const w of windows) {
         const { n } = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM hits WHERE at > ?", now - w.ms).one();
-        if (n >= w.max) return "full";
+        if (n >= w.max) return { result: "full" };
       }
       sql.exec("INSERT INTO hits (at) VALUES (?)", now);
-      return "ok";
+      return { result: "ok", at: now };
+    });
+  }
+
+  /**
+   * Undoes one hit recorded at `at`, for a request the relay itself could not serve.
+   * @returns True when a hit recorded at that time was found and removed.
+   */
+  giveBack(at: number): boolean {
+    if (!Number.isSafeInteger(at)) return false;
+    const sql = this.ctx.storage.sql;
+    return this.ctx.storage.transactionSync(() => {
+      const row = sql.exec<{ id: number }>("SELECT rowid AS id FROM hits WHERE at = ? LIMIT 1", at).toArray()[0];
+      if (row === undefined) return false;
+      sql.exec("DELETE FROM hits WHERE rowid = ?", row.id);
+      return true;
     });
   }
 
@@ -113,26 +137,66 @@ export async function hashSub(sub: string): Promise<string> {
   return [...digest.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * Counts this request against the signed-in identity, the signing wallet and the client address
- * (R1). Each key is its own object, so the three are checked at once. A hit counts on every key
- * even when another key refuses, which only ever errs towards refusing.
- * @throws RelayError RATE_LIMITED when any window is full; UNAVAILABLE when the store fails or takes
- *         longer than three seconds (R5).
- */
-export async function enforceRateLimits(env: RelayEnv, cfg: Config, subHash: string, signer: Address, ipKey: string): Promise<void> {
-  const l = cfg.limits;
-  const checks: Array<[string, Window[]]> = [
-    [`id:${subHash}`, [{ ms: DAY, max: l.identityPerDay }, { ms: MINUTE, max: l.identityPerMinute }]],
-    [`addr:${signer.toLowerCase()}`, [{ ms: DAY, max: l.addressPerDay }]],
-    [ipKey, [{ ms: DAY, max: l.ipPerDay }]],
-  ];
+// Each key is its own object, so the keys of one phase are checked at once. A hit counts on every
+// key even when another key refuses, which only ever errs towards refusing. When the store fails, the
+// hits this phase did record are given back before the request is refused.
+async function spend(env: RelayEnv, checks: Array<[string, Window[]]>): Promise<Spent[]> {
   const results = await Promise.allSettled(
     checks.map(([name, windows]) => withTimeout(Promise.resolve(env.RATE_LIMITER.getByName(name).hit(windows)), STORE_TIMEOUT_MS, "store")),
   );
-  if (results.some((r) => r.status === "rejected" || (r.value !== "ok" && r.value !== "full"))) {
+  const spent: Spent[] = [];
+  let full = -1;
+  let broken = false;
+  results.forEach((r, i) => {
+    const answer = r.status === "fulfilled" ? (r.value as { result?: unknown; at?: unknown } | null) : null;
+    if (answer?.result === "ok" && Number.isSafeInteger(answer.at)) spent.push({ name: checks[i]![0], at: answer.at as number });
+    else if (answer?.result === "full") full = full === -1 ? i : full;
+    else broken = true;
+  });
+  if (broken) {
+    await giveBack(env, spent);
     throw new RelayError("UNAVAILABLE", "store");
   }
-  const full = results.findIndex((r) => r.status === "fulfilled" && r.value === "full");
   if (full !== -1) throw new RelayError("RATE_LIMITED", `limit:${checks[full]![0].split(":")[0]}`);
+  return spent;
+}
+
+/**
+ * Counts this request against the signed-in identity and the signing wallet (R1), before the chain
+ * check, so a burst of requests from one sign-in or one wallet is held back before it costs a read.
+ * @returns The hits spent, for giveBack.
+ * @throws RelayError RATE_LIMITED when any window is full; UNAVAILABLE when the store fails or takes
+ *         longer than three seconds (R5).
+ */
+export function spendIdentityAndWallet(env: RelayEnv, cfg: Config, subHash: string, signer: Address): Promise<Spent[]> {
+  const l = cfg.limits;
+  return spend(env, [
+    [`id:${subHash}`, [{ ms: DAY, max: l.identityPerDay }, { ms: MINUTE, max: l.identityPerMinute }]],
+    [`addr:${signer.toLowerCase()}`, [{ ms: DAY, max: l.addressPerDay }]],
+  ]);
+}
+
+/**
+ * Counts this request against the client address's day (R1), only once the chain check has passed
+ * and the request is about to be sent. Requests refused before then, a stranger's included, never
+ * use up the day for everyone else behind the same address.
+ * @returns The hit spent, for giveBack.
+ * @throws RelayError RATE_LIMITED when the day is full; UNAVAILABLE when the store fails.
+ */
+export function spendIpDay(env: RelayEnv, cfg: Config, ipKey: string): Promise<Spent[]> {
+  return spend(env, [[ipKey, [{ ms: DAY, max: cfg.limits.ipPerDay }]]]);
+}
+
+/**
+ * Gives back hits a request spent, for a request the relay itself could not serve. Each give-back
+ * that fails is logged as one line naming only the kind of key, and is otherwise ignored: it never
+ * changes the answer the request gets.
+ */
+export async function giveBack(env: RelayEnv, spent: readonly Spent[]): Promise<void> {
+  const results = await Promise.allSettled(
+    spent.map((s) => withTimeout(Promise.resolve(env.RATE_LIMITER.getByName(s.name).giveBack(s.at)), STORE_TIMEOUT_MS, "store")),
+  );
+  results.forEach((r, i) => {
+    if (r.status === "rejected" || r.value !== true) console.log(JSON.stringify({ event: "give_back_failed", key: spent[i]!.name.split(":")[0] }));
+  });
 }

@@ -183,12 +183,14 @@ describe("POST /v1/free-tape-out refuses", () => {
     await refused(await freeRequest(opts({ learner: { ...newLearner(), account: wallet } })), 429, "RATE_LIMITED", undefined, "limit:addr");
   });
 
+  // The address's day is spent only by requests that pass the chain check, so it is filled with
+  // served learners.
   it("more than the client address's daily limit, with IPv6 counted per /64", async () => {
-    chain.free.clear();
     const ips = ["2001:db8:aa:1::1", "2001:db8:aa:1::1", "2001:db8:aa:1::1", "2001:db8:aa:1:ffff::2", "2001:db8:aa:1:ffff::2"];
-    for (const ip of ips) await refused(await freeRequest(opts({ ip })), 403, "NOT_FREE");
+    for (const ip of ips) expect((await call(await freeRequest(opts({ ip })))).status).toBe(200);
     await refused(await freeRequest(opts({ ip: "2001:db8:aa:1:1234::3" })), 429, "RATE_LIMITED", undefined, "limit:ip6");
-    await refused(await freeRequest(opts({ ip: "2001:db8:aa:2::1" })), 403, "NOT_FREE");
+    expect((await call(await freeRequest(opts({ ip: "2001:db8:aa:2::1" })))).status).toBe(200);
+    expect(chain.sent).toHaveLength(6);
   });
 
   it("when the rate-limit store is unavailable", async () => {

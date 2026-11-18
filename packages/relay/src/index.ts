@@ -7,7 +7,7 @@ import { RelayError, STATUS, toRelayError, withTimeout, type Code } from "./erro
 import { logLine, type LogLine } from "./log";
 import { countParts } from "./netlist";
 import { verifyPrivy } from "./privy";
-import { clientIpKey, enforceIpMinuteLimit, enforceRateLimits, hashSub } from "./ratelimit";
+import { clientIpKey, enforceIpMinuteLimit, giveBack, hashSub, spendIdentityAndWallet, spendIpDay, type Spent } from "./ratelimit";
 import { parseFreeTapeOut, readJsonBody, toWire } from "./schema";
 import { recoverLearner } from "./signature";
 
@@ -73,18 +73,37 @@ async function freeTapeOut(request: Request, env: RelayEnv, cfg: Config, line: L
   line.signer = signer;
   const parts = countParts(req.netlist);
   if (parts === undefined) throw new RelayError("BAD_REQUEST", "netlist");
+  // Read now, so an address that cannot be read is refused before anything is spent; its day is
+  // spent only once the chain check has passed.
+  const ipKey = clientIpKey(request.headers.get("cf-connecting-ip"));
 
-  await enforceRateLimits(env, cfg, line.id, signer, clientIpKey(request.headers.get("cf-connecting-ip")));
+  const spent: Spent[] = [];
+  let sender: "not asked" | "asked" | "answered" = "not asked";
+  try {
+    spent.push(...(await spendIdentityAndWallet(env, cfg, line.id, signer)));
+    await preCheck(cfg, statics, req.design, relayAddress(env), parts, (req.netlist.length - 2) / 2);
+    spent.push(...(await spendIpDay(env, cfg, ipKey)));
 
-  await preCheck(cfg, statics, req.design, relayAddress(env), parts);
-
-  // The stub's type wraps each branch of the union separately; the value is a plain SendOutcome.
-  const callerDeadline = started + SENDER_TIMEOUT_MS - CALLER_SLACK_MS;
-  const sending = env.SENDER.getByName("sender").send(toWire(req), callerDeadline) as unknown as Promise<SendOutcome>;
-  const outcome = await withTimeout(sending, SENDER_TIMEOUT_MS, "sender_timeout");
-  if (!outcome.ok) throw new RelayError(outcome.code, outcome.reason);
-  line.tx = outcome.txHash;
-  return outcome.circuitId === undefined ? { txHash: outcome.txHash } : { txHash: outcome.txHash, circuitId: outcome.circuitId };
+    // The stub's type wraps each branch of the union separately; the value is a plain SendOutcome.
+    const callerDeadline = started + SENDER_TIMEOUT_MS - CALLER_SLACK_MS;
+    sender = "asked";
+    const sending = env.SENDER.getByName("sender").send(toWire(req), callerDeadline) as unknown as Promise<SendOutcome>;
+    const outcome = await withTimeout(sending, SENDER_TIMEOUT_MS, "sender_timeout");
+    sender = "answered";
+    if (!outcome.ok) throw new RelayError(outcome.code, outcome.reason);
+    line.tx = outcome.txHash;
+    if (outcome.note !== undefined) line.reason = outcome.note;
+    return outcome.circuitId === undefined ? { txHash: outcome.txHash } : { txHash: outcome.txHash, circuitId: outcome.circuitId };
+  } catch (err) {
+    const e = toRelayError(err, "internal");
+    // The relay's own failure, with nothing broadcast: the learner gets back what this request
+    // spent. Not after receipt_timeout (sent), and not when the sender gave no answer (perhaps sent).
+    // A refusal for the learner's own design or tries is not given back.
+    const relaySide = e.code === "UNAVAILABLE" || e.code === "FLOAT_EMPTY";
+    const unsent = sender === "not asked" || (sender === "answered" && e.reason !== "receipt_timeout");
+    if (relaySide && unsent && spent.length > 0) await giveBack(env, spent);
+    throw e;
+  }
 }
 
 async function health(env: RelayEnv, cfg: Config): Promise<void> {
@@ -150,7 +169,9 @@ export default {
             ...corsHeaders(origin, cfg),
             "access-control-allow-methods": path === FREE_TAPE_OUT ? "POST" : "GET",
             "access-control-allow-headers": "authorization, content-type, privy-id-token",
-            "access-control-max-age": "600",
+            // Two hours: a browser asks again at most that often, so preflights barely touch the
+            // per-address minute limit they count against.
+            "access-control-max-age": "7200",
           },
         });
         return finish(res, "OK");

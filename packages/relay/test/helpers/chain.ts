@@ -19,15 +19,38 @@ import {
 } from "viem";
 import { fabAbi } from "../../src/abi/fab";
 import { MULTICALL3 } from "../../src/chain";
+import { countParts } from "../../src/netlist";
 import { DESIGN_TYPES } from "../../src/signature";
 
 const circuitsAbi = parseAbi(["function TAPEOUT_FEE() view returns (uint256)"]);
 const partsAbi = parseAbi(["function mintPrice() view returns (uint256)", "function protocolFee() view returns (uint256)"]);
+const bookAbi = parseAbi([
+  "struct Lesson { uint32 nIn; uint32 nOut; bool stateful; uint32 runs; uint32 tests; uint32 fixedTests; uint32 beats; uint32 maxParts; uint32 maxGates; uint32 maxStateBits; uint32 maxReuses; uint32 maxNetlistBytes; uint32 gasPerBeat; bool retired; }",
+  "function lesson(uint256 lessonId) view returns (Lesson)",
+]);
+
+/** The fields of a lesson the Fab checks a design against. */
+export interface FakeLesson {
+  nIn: number;
+  nOut: number;
+  maxParts: number;
+  maxNetlistBytes: number;
+  retired: boolean;
+}
+
+// Lessons 1 to 4 as the live LessonBook holds them on 18 Nov 2026.
+const LESSONS: Array<[bigint, FakeLesson]> = [
+  [1n, { nIn: 1, nOut: 1, maxParts: 8, maxNetlistBytes: 56, retired: false }],
+  [2n, { nIn: 2, nOut: 1, maxParts: 8, maxNetlistBytes: 56, retired: false }],
+  [3n, { nIn: 2, nOut: 1, maxParts: 8, maxNetlistBytes: 56, retired: false }],
+  [4n, { nIn: 2, nOut: 1, maxParts: 12, maxNetlistBytes: 84, retired: false }],
+];
 
 export const FAB: Address = "0x223A525F6C129A56049e91f1469E41474a0E9528";
 const CIRCUITS: Address = "0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4";
 const PARTS: Address = "0x80a7EB72bC4E559c47304Efe6a0f6e73717df5Cb";
 const BEM: Address = "0x60e62Efa9405d6873C5deaBD4E6CC91c25363952";
+const BOOK: Address = "0xDd0e0ae4aE5103D9aad41fc2a483FcC0eA98A668";
 const STRANGER: Address = "0x000000000000000000000000000000000000dEaD";
 
 class Revert {
@@ -52,6 +75,8 @@ interface Rpc {
 export class FakeChain {
   relay: Address;
   free = new Set<bigint>([1n, 2n, 3n]);
+  /** The LessonBook. A lesson id not in it reverts UnknownLesson, as on chain. */
+  lessons = new Map<bigint, FakeLesson>(LESSONS.map(([id, l]) => [id, { ...l }]));
   triesPerLesson = 3n;
   used = new Map<string, bigint>();
   dailyCap = 10n;
@@ -147,6 +172,7 @@ export class FakeChain {
         circuits: () => CIRCUITS,
         parts: () => PARTS,
         bem: () => BEM,
+        book: () => BOOK,
         isFree: () => this.free.has(a[0] as bigint),
         relay: () => this.relay,
         freeTriesUsed: () => this.usedOf(a[0] as Address, a[1] as bigint),
@@ -162,6 +188,14 @@ export class FakeChain {
     }
     if (target === CIRCUITS) return encodeFunctionResult({ abi: circuitsAbi, functionName: "TAPEOUT_FEE", result: this.tapeoutFee });
     if (target === BEM) return encodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", result: this.bemBalance });
+    if (target === BOOK) {
+      const { args } = decodeFunctionData({ abi: bookAbi, data });
+      const id = (args as readonly [bigint])[0];
+      const l = this.lessons.get(id);
+      if (l === undefined) throw new Revert("UnknownLesson", [id]);
+      const lesson = { ...l, stateful: false, runs: 2 ** l.nIn, tests: 0, fixedTests: 0, beats: 1, maxGates: l.maxParts, maxStateBits: 0, maxReuses: 0, gasPerBeat: 132_000 };
+      return encodeFunctionResult({ abi: bookAbi, functionName: "lesson", result: lesson });
+    }
     if (target === PARTS) {
       const { functionName } = decodeFunctionData({ abi: partsAbi, data });
       return encodeFunctionResult({ abi: partsAbi, functionName, result: functionName === "mintPrice" ? this.mintPrice : this.protocolFee });
@@ -175,7 +209,15 @@ export class FakeChain {
       }
       if (functionName === "aggregate3") {
         const calls = (args as readonly [readonly { target: Address; callData: Hex }[]])[0];
-        const results = calls.map((c) => ({ success: true, returnData: this.view(c.target, c.callData) }));
+        // Multicall3's aggregate3 with allowFailure: a call that reverts answers false with its data.
+        const results = calls.map((c) => {
+          try {
+            return { success: true, returnData: this.view(c.target, c.callData) };
+          } catch (err) {
+            if (!(err instanceof Revert)) throw err;
+            return { success: false, returnData: encodeErrorResult({ abi: fabAbi, errorName: err.errorName as never, args: err.args as never }) };
+          }
+        });
         return encodeFunctionResult({ abi: multicall3Abi, functionName, result: results });
       }
     }
@@ -210,6 +252,14 @@ export class FakeChain {
     const made = this.today() === this.freeDay ? this.chipsToday : 0n;
     if (made >= this.dailyCap) throw new Revert("DailyFreeCapReached");
     if (this.okbFloat < this.tapeoutFee) throw new Revert("OkbFloatTooLow", [this.tapeoutFee, this.okbFloat]);
+    const lesson = this.lessons.get(design.lessonId);
+    if (lesson === undefined) throw new Revert("UnknownLesson", [design.lessonId]);
+    if (lesson.retired) throw new Revert("LessonRetired", [design.lessonId]);
+    if (design.nIn !== lesson.nIn || design.nOut !== lesson.nOut) throw new Revert("PinMismatch");
+    const bytes = (netlist.length - 2) / 2;
+    if (bytes > lesson.maxNetlistBytes) throw new Revert("NetlistTooLong", [BigInt(bytes), lesson.maxNetlistBytes]);
+    const parts = countParts(netlist);
+    if (parts !== undefined && parts.nands + parts.latches > lesson.maxParts) throw new Revert("TooManyParts", [BigInt(parts.nands + parts.latches), lesson.maxParts]);
     return { learner: signer, lesson: design.lessonId };
   }
 

@@ -27,6 +27,10 @@ export const MULTICALL3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
 
 const circuitsAbi = parseAbi(["function TAPEOUT_FEE() view returns (uint256)"]);
 const partsAbi = parseAbi(["function mintPrice() view returns (uint256)", "function protocolFee() view returns (uint256)"]);
+const bookAbi = parseAbi([
+  "struct Lesson { uint32 nIn; uint32 nOut; bool stateful; uint32 runs; uint32 tests; uint32 fixedTests; uint32 beats; uint32 maxParts; uint32 maxGates; uint32 maxStateBits; uint32 maxReuses; uint32 maxNetlistBytes; uint32 gasPerBeat; bool retired; }",
+  "function lesson(uint256 lessonId) view returns (Lesson)",
+]);
 
 type ChainSettings = Pick<Config, "chainId" | "rpcUrls"> | Pick<SenderConfig, "chainId" | "rpcUrls">;
 
@@ -66,6 +70,7 @@ export interface FabStatics {
   circuits: Address;
   parts: Address;
   bem: Address;
+  book: Address;
 }
 
 const statics = new Map<string, FabStatics>();
@@ -89,6 +94,7 @@ export async function fabStatics(cfg: Config): Promise<FabStatics> {
         { ...fab, functionName: "circuits" },
         { ...fab, functionName: "parts" },
         { ...fab, functionName: "bem" },
+        { ...fab, functionName: "book" },
       ],
       allowFailure: false,
       blockTag: "latest",
@@ -96,7 +102,7 @@ export async function fabStatics(cfg: Config): Promise<FabStatics> {
   } catch {
     throw new RelayError("UNAVAILABLE", "rpc");
   }
-  const [[fields, name, version, chainId, verifyingContract, salt, extensions], circuits, parts, bem] = read;
+  const [[fields, name, version, chainId, verifyingContract, salt, extensions], circuits, parts, bem, book] = read;
   if (
     fields !== "0x0f" ||
     salt !== zeroHash ||
@@ -111,6 +117,7 @@ export async function fabStatics(cfg: Config): Promise<FabStatics> {
     circuits: getAddress(circuits),
     parts: getAddress(parts),
     bem: getAddress(bem),
+    book: getAddress(book),
   };
   statics.set(key, result);
   return result;
@@ -120,12 +127,15 @@ export async function fabStatics(cfg: Config): Promise<FabStatics> {
  * Checks, in one read at the latest block, everything the Fab will check that the relay can know in
  * advance: the lesson is free, we are the Fab's relay, the nonce is the learner's next, tries are
  * left, the deadline is at least the configured margin ahead of the chain's clock, the day's cap has
- * room, both floats cover this chip, and the relay can pay the most gas a tape-out may take. Nothing
- * is sent from here.
+ * room, both floats cover this chip, the design fits its lesson (not retired, its pins, its netlist
+ * length, its part count), and the relay can pay the most gas a tape-out may take. Nothing is sent
+ * from here.
  * @throws RelayError NOT_FREE, UNAVAILABLE ("relay_not_set"), STALE_NONCE, NO_TRIES_LEFT, EXPIRED,
- *         DAILY_CAP, FLOAT_EMPTY, or UNAVAILABLE ("rpc") when the chain cannot be read.
+ *         DAILY_CAP, FLOAT_EMPTY, SIMULATION_FAILED for a design that does not fit its lesson, with
+ *         the reason the sender would give for the Fab's revert, or UNAVAILABLE ("rpc") when the
+ *         chain cannot be read.
  */
-export async function preCheck(cfg: Config, fs: FabStatics, design: Design, relay: Address, parts: PartCount): Promise<void> {
+export async function preCheck(cfg: Config, fs: FabStatics, design: Design, relay: Address, parts: PartCount, netlistBytes: number): Promise<void> {
   const fab = { address: cfg.fabAddress, abi: fabAbi } as const;
   const mc = { address: MULTICALL3, abi: multicall3Abi } as const;
   let r;
@@ -146,14 +156,23 @@ export async function preCheck(cfg: Config, fs: FabStatics, design: Design, rela
         { address: fs.parts, abi: partsAbi, functionName: "protocolFee" },
         { ...mc, functionName: "getCurrentBlockTimestamp" },
         { ...mc, functionName: "getEthBalance", args: [relay] },
+        { address: fs.book, abi: bookAbi, functionName: "lesson", args: [design.lessonId] },
       ],
-      allowFailure: false,
+      allowFailure: true,
       blockTag: "latest",
     });
   } catch {
     throw new RelayError("UNAVAILABLE", "rpc");
   }
-  const [isFree, fabRelay, used, left, cap, chipsToday, freeDay, okbFloat, fee, bemHeld, mintPrice, protocolFee, now, relayBalance] = r;
+  // Every read must answer except the lesson's, which reverts for a lesson that does not exist: that
+  // is answered by isFree first.
+  const ok = <T>(read: { status: "success"; result: T } | { status: "failure" }): T => {
+    if (read.status !== "success") throw new RelayError("UNAVAILABLE", "rpc");
+    return read.result;
+  };
+  const [isFree, fabRelay, used, left, cap, chipsToday, freeDay, okbFloat, fee, bemHeld, mintPrice, protocolFee, now, relayBalance] = [
+    ok(r[0]), ok(r[1]), ok(r[2]), ok(r[3]), ok(r[4]), ok(r[5]), ok(r[6]), ok(r[7]), ok(r[8]), ok(r[9]), ok(r[10]), ok(r[11]), ok(r[12]), ok(r[13]),
+  ];
 
   if (!isFree) throw new RelayError("NOT_FREE");
   if (getAddress(fabRelay) !== relay) throw new RelayError("UNAVAILABLE", "relay_not_set");
@@ -167,6 +186,14 @@ export async function preCheck(cfg: Config, fs: FabStatics, design: Design, rela
   const made = today === freeDay ? chipsToday : 0n;
   if (made >= cap) throw new RelayError("DAILY_CAP");
   if (okbFloat < fee) throw new RelayError("FLOAT_EMPTY", "okb_float");
+  // The Fab's shape checks, in the Fab's order and with the answer the sender gives when the Fab
+  // reverts on them, so a design the Fab will refuse never takes a turn at the sender.
+  const lesson = ok(r[14]);
+  const asTheFab = (name: string) => new RelayError(codeForRevert(name), `sim:${name}`);
+  if (lesson.retired) throw asTheFab("LessonRetired");
+  if (design.nIn !== lesson.nIn || design.nOut !== lesson.nOut) throw asTheFab("PinMismatch");
+  if (netlistBytes > lesson.maxNetlistBytes) throw asTheFab("NetlistTooLong");
+  if (parts.nands + parts.latches > lesson.maxParts) throw asTheFab("TooManyParts");
   if (bemHeld < bemCost(parts, mintPrice, protocolFee)) throw new RelayError("FLOAT_EMPTY", "bem_float");
   if (relayBalance < GAS_LIMIT_CAP * cfg.maxFeePerGas) throw new RelayError("FLOAT_EMPTY", "relay_gas");
 }

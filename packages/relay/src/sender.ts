@@ -30,7 +30,12 @@ const POLL_MS = 500;
 export const MAX_WAITING = 8;
 
 /** What a send came to. Returned rather than thrown, so a refusal never surfaces as an RPC error. */
-export type SendOutcome = { ok: true; txHash: Hex; circuitId?: string } | { ok: false; code: Code; reason: string };
+export type SendOutcome =
+  | { ok: true; txHash: Hex; circuitId?: string; note?: "nonce_reset" }
+  | { ok: false; code: Code; reason: string };
+
+/** Blocks past the last one seen mined after which a nonce record above the chain is taken to be wrong. */
+export const NONCE_RESET_BLOCKS = 10n;
 
 /** The one transaction that may still be on its way, kept in storage until its nonce is used. */
 interface Pending {
@@ -168,8 +173,16 @@ export class Sender extends DurableObject<RelayEnv> {
     } catch {
       throw new RelayError("UNAVAILABLE", "rpc");
     }
-    if (block.number === null || block.number < this.lastMinedBlock() || nonce < this.nextNonce(account.address)) {
-      throw new RelayError("UNAVAILABLE", "stale_endpoint");
+    if (block.number === null || block.number < this.lastMinedBlock()) throw new RelayError("UNAVAILABLE", "stale_endpoint");
+    let note: "nonce_reset" | undefined;
+    if (nonce < this.nextNonce(account.address)) {
+      // Behind our own record. Close to the last block we saw mined, that is an endpoint lagging. Well
+      // past it, with nothing pending, a transaction we saw mined has gone from the chain (a rollback),
+      // and the chain is right: waiting would refuse every learner for good.
+      const nothingPending = this.ctx.storage.kv.get(pendingKey(account.address)) === undefined;
+      if (!nothingPending || block.number < this.lastMinedBlock() + NONCE_RESET_BLOCKS) throw new RelayError("UNAVAILABLE", "stale_endpoint");
+      this.ctx.storage.kv.put(nextNonceKey(account.address), nonce);
+      note = "nonce_reset";
     }
     const d = req.design;
     // The request may have waited behind others since the Worker checked it: the margin is checked
@@ -235,7 +248,8 @@ export class Sender extends DurableObject<RelayEnv> {
     // Only the Fab's own log names the chip (W8): a log from any other contract in the receipt is ignored.
     const fabLogs = receipt.logs.filter((l) => getAddress(l.address) === cfg.fabAddress);
     const made = parseEventLogs({ abi: fabAbi, eventName: "ChipTapedOut", logs: fabLogs }).find((e) => e.args.maker === d.learner);
-    return made === undefined ? { ok: true, txHash: hash } : { ok: true, txHash: hash, circuitId: made.args.circuitId.toString() };
+    const served: SendOutcome = made === undefined ? { ok: true, txHash: hash } : { ok: true, txHash: hash, circuitId: made.args.circuitId.toString() };
+    return note === undefined ? served : { ...served, note };
   }
 
   // The first endpoint, in configured order, that answers with a block no older than the last one

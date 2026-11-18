@@ -62,10 +62,9 @@ async function post(o: FreeRequestOptions, extraHeaders: Record<string, string> 
 }
 
 describe("the client address limit", () => {
-  // No lesson is free on the fake chain here, so every request that gets past the limits stops at
-  // the chain check with NOT_FREE and nothing is sent.
+  // The address's day is spent only by requests that pass the chain check, so these attacks fill it
+  // with five learners who are served, and then try to slip a sixth past it.
   it("is not moved by any forwarding header a client can set", async () => {
-    chain.free.clear();
     const spoof = (i: number) => ({
       "x-forwarded-for": `10.0.0.${i}`,
       "x-real-ip": `10.0.1.${i}`,
@@ -78,16 +77,15 @@ describe("the client address limit", () => {
       "cf-pseudo-ipv4": `10.0.7.${i}`,
     });
     for (let i = 1; i <= 5; i++) {
-      expect(await send(await post(opts({ ip: "203.0.113.50" }), spoof(i)))).toMatchObject({ status: 403, error: "NOT_FREE" });
+      expect(await send(await post(opts({ ip: "203.0.113.50" }), spoof(i)))).toMatchObject({ status: 200 });
     }
     expect(await send(await post(opts({ ip: "203.0.113.50" }), spoof(6)))).toMatchObject({ status: 429, error: "RATE_LIMITED", reason: "limit:ip4" });
   });
 
   it("counts every way of writing one IPv4 address as that address", async () => {
-    chain.free.clear();
     const forms = ["203.0.113.60", "::ffff:203.0.113.60", "::FFFF:203.0.113.60", "0:0:0:0:0:ffff:cb00:713c", "0000:0000:0000:0000:0000:ffff:203.0.113.60"];
     for (const ip of forms) {
-      expect(await send(await post(opts({ ip })))).toMatchObject({ status: 403, error: "NOT_FREE" });
+      expect(await send(await post(opts({ ip })))).toMatchObject({ status: 200 });
     }
     expect(await send(await post(opts({ ip: "203.0.113.60" })))).toMatchObject({ status: 429, reason: "limit:ip4" });
   });
