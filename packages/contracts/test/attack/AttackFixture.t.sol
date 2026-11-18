@@ -9,9 +9,11 @@ import {LessonBook} from "../../src/LessonBook.sol";
 import {Credential} from "../../src/Credential.sol";
 import {Grader} from "../../src/Grader.sol";
 import {Fab} from "../../src/Fab.sol";
+import {CourseRevision} from "../../src/CourseRevision.sol";
 import {ICircuitFactory, ICircuits, ITransistors} from "../../src/interfaces/ITapeOut.sol";
 import {Course} from "../../script/course/Course.sol";
 import {Netlist} from "../../script/course/Netlist.sol";
+import {CourseOrder} from "../CourseOrder.sol";
 
 abstract contract AttackFixture is Test {
     uint256 internal constant XLAYER_MAINNET = 196;
@@ -96,6 +98,53 @@ abstract contract AttackFixture is Test {
         vm.stopPrank();
     }
 
+    /// A CourseRevision for the live course, built from Course.sol the way script/ReviseCourse.s.sol
+    /// builds it.
+    function _newRevision() internal returns (CourseRevision) {
+        return new CourseRevision(
+            book,
+            fab,
+            operator,
+            Course.revisionCommitments(),
+            Course.revisionPrices(),
+            Course.REVISION_MAX_BEM_PER_CHIP
+        );
+    }
+
+    /// The operator wallet's two offers: the LessonBook and the Fab, both to `to`.
+    function _offer(address to) internal {
+        vm.startPrank(operator);
+        book.transferOwnership(to);
+        fab.transferOwnership(to);
+        vm.stopPrank();
+    }
+
+    /// The operator wallet's two accepts, after a run.
+    function _acceptBack() internal {
+        vm.startPrank(operator);
+        book.acceptOwnership();
+        fab.acceptOwnership();
+        vm.stopPrank();
+    }
+
+    /// The course revision on the fork, as the operator wallet would sign it: deploy, two offers, the
+    /// run sent by a stranger, two accepts. Changes nothing once lesson 12 is retired, which is the
+    /// revision already live on chain. Returns the five new lesson ids in course order.
+    function _reviseLiveCourse() internal returns (uint256[5] memory ids) {
+        if (!book.lesson(Course.MEMORY_BIT).retired) {
+            CourseRevision revision = _newRevision();
+            _offer(address(revision));
+            CourseRevision.Replacement[5] memory replacements = Course.revisionReplacements();
+            vm.prank(stranger);
+            revision.revise(replacements);
+            _acceptBack();
+        }
+        uint256[17] memory course = CourseOrder.lessonIds(book);
+        for (uint256 i = 0; i < Course.REVISED_LESSONS; ++i) {
+            ids[i] = course[Course.REVISED_FIRST + i];
+        }
+    }
+
     function _nOut(uint256 lessonId) internal view returns (uint32) {
         return book.lesson(lessonId).nOut;
     }
@@ -138,15 +187,25 @@ abstract contract AttackFixture is Test {
         return grader.grade(circuitId);
     }
 
-    /// Passes lessons 1 to `upTo` for `learner` with the published reference designs, paid.
+    /// Passes course lessons 1 to `upTo` for `learner` with the published reference designs, paid, at
+    /// whatever ids they live under now (CourseOrder). ids[k] is the chip that passed course lesson k.
     function _passCourse(address learner, uint256 upTo) internal returns (uint256[17] memory ids) {
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
         for (uint256 k = 1; k <= upTo; ++k) {
-            ids[k] = _passLesson(learner, k, ids);
+            ids[k] = _passLesson(learner, k, ids, lessons[k]);
         }
     }
 
-    function _passLesson(address learner, uint256 lessonId, uint256[17] memory ids) internal returns (uint256 id) {
-        id = _pay(learner, lessonId, Course.referenceChip(lessonId, address(circuits), ids));
+    /// Passes course lesson `courseLesson` wherever it lives now.
+    function _passLesson(address learner, uint256 courseLesson, uint256[17] memory ids) internal returns (uint256) {
+        return _passLesson(learner, courseLesson, ids, CourseOrder.lessonIds(book)[courseLesson]);
+    }
+
+    function _passLesson(address learner, uint256 courseLesson, uint256[17] memory ids, uint256 lessonId)
+        internal
+        returns (uint256 id)
+    {
+        id = _pay(learner, lessonId, Course.referenceChip(courseLesson, address(circuits), ids));
         Grader.Status status = _status(id);
         if (status == Grader.Status.Waiting) status = _gradeSampled(id);
         assertEq(uint8(status), uint8(Grader.Status.Passed), "a reference chip did not pass its live lesson");

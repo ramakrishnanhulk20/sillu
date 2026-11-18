@@ -5,6 +5,7 @@ import {SilluFixture} from "./SilluFixture.sol";
 import {CourseDeployer} from "../script/CourseDeployer.sol";
 import {Course} from "../script/course/Course.sol";
 import {Netlist} from "../script/course/Netlist.sol";
+import {CourseOrder} from "./CourseOrder.sol";
 import {SilluTreasury} from "../src/SilluTreasury.sol";
 import {LessonBook} from "../src/LessonBook.sol";
 import {Credential} from "../src/Credential.sol";
@@ -148,15 +149,25 @@ abstract contract CourseFixture is SilluFixture, CourseDeployer {
         vm.setBlockhash(seedBlock, blockHash);
     }
 
-    /// Passes lessons 1 to `upTo` for `learner` with the reference chips, through the paid door.
+    /// Passes course lessons 1 to `upTo` for `learner` with the reference chips, through the paid door,
+    /// at whatever ids they live under (CourseOrder). ids[k] is the chip that passed course lesson k.
     function _passCourse(address learner, uint256 upTo) internal returns (uint256[17] memory ids) {
+        uint256[17] memory lessons = CourseOrder.lessonIds(book);
         for (uint256 k = 1; k <= upTo; ++k) {
-            ids[k] = _passLesson(learner, k, ids);
+            ids[k] = _passLesson(learner, k, ids, lessons[k]);
         }
     }
 
-    function _passLesson(address learner, uint256 lessonId, uint256[17] memory ids) internal returns (uint256 id) {
-        id = _pay(learner, lessonId, Course.referenceChip(lessonId, address(circuits), ids));
+    /// Passes course lesson `courseLesson` wherever it lives.
+    function _passLesson(address learner, uint256 courseLesson, uint256[17] memory ids) internal returns (uint256) {
+        return _passLesson(learner, courseLesson, ids, CourseOrder.lessonIds(book)[courseLesson]);
+    }
+
+    function _passLesson(address learner, uint256 courseLesson, uint256[17] memory ids, uint256 lessonId)
+        internal
+        returns (uint256 id)
+    {
+        id = _pay(learner, lessonId, Course.referenceChip(courseLesson, address(circuits), ids));
         (Grader.Status status,,) = grader.statusOf(id);
         if (status == Grader.Status.Waiting) status = _gradeSampled(id);
         assertEq(uint8(status), uint8(Grader.Status.Passed), "reference chip did not pass its lesson");
