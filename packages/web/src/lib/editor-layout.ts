@@ -43,9 +43,13 @@ const NODE_GAP = 22;
 const COLUMN_GAP = 64;
 const MARGIN = 30;
 const LANE = 6;
-// Larger than in the story's figures: each input here is a port to press.
-const SIZE = { nand: { w: 60, h: 44 }, latch: { w: 40, h: 40 } };
+// Larger than in the story's figures: each input here is a port to press, and two ports of one
+// part must sit far enough apart that the areas taking the press never overlap.
+const SIZE = { nand: { w: 66, h: 52 }, latch: { w: 40, h: 40 } };
 const REF_W = 118;
+const REF_PITCH = 22;
+// How far a switch's or a lamp's port sits from its centre, so a press on one never lands on the other.
+const PIN_PORT = 20;
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -73,19 +77,19 @@ export function layoutDesign(design: Design, nameOf: (chipId: number) => string)
     if (!moved) break;
   }
 
-  const size = (n: DesignNode) => (n.kind === "ref" ? { w: REF_W, h: Math.max(44, 18 * Math.max(n.ins.length, n.nOut) + 16) } : SIZE[n.kind]);
+  const size = (n: DesignNode) => (n.kind === "ref" ? { w: REF_W, h: Math.max(44, REF_PITCH * Math.max(n.ins.length, n.nOut)) } : SIZE[n.kind]);
   const lastColumn = Math.max(0, ...column.values());
   const columns: DesignNode[][] = Array.from({ length: lastColumn + 1 }, () => []);
   for (const n of design.nodes) columns[column.get(n.id)!]!.push(n);
 
   const columnWidth = columns.map((c) => Math.max(0, ...c.map((n) => size(n).w)));
   const columnX: number[] = [];
-  let x = MARGIN + 44 + 14 + COLUMN_GAP;
+  let x = MARGIN + 44 + PIN_PORT + COLUMN_GAP;
   for (let c = 1; c <= lastColumn; c++) {
     columnX[c] = x;
     x += columnWidth[c]! + COLUMN_GAP;
   }
-  const outX = Math.max(x, MARGIN + 44 + 14 + COLUMN_GAP * 2) + 12;
+  const outX = Math.max(x, MARGIN + 44 + PIN_PORT + COLUMN_GAP * 2) + 12;
 
   const columnHeight = columns.map((c) => c.reduce((sum, n) => sum + size(n).h, 0) + NODE_GAP * Math.max(0, c.length - 1));
   const core = Math.max(PIN_GAP * design.nIn, PIN_GAP * design.nOut, ...columnHeight, 120);
@@ -93,7 +97,7 @@ export function layoutDesign(design: Design, nameOf: (chipId: number) => string)
 
   const inPins = Array.from({ length: design.nIn }, (_, index) => {
     const y = middle + (index - (design.nIn - 1) / 2) * PIN_GAP;
-    return { index, x: MARGIN + 44, y, port: { x: MARGIN + 44 + 14, y } };
+    return { index, x: MARGIN + 44, y, port: { x: MARGIN + 44 + PIN_PORT, y } };
   });
 
   const placed = new Map<string, LaidNode>();
@@ -124,8 +128,8 @@ export function layoutDesign(design: Design, nameOf: (chipId: number) => string)
         w,
         h,
         label: n.kind === "ref" ? nameOf(n.chipId) : "",
-        ins: n.ins.map((_, k) => ({ x: r1(nx), y: r1(y + ((k + 1) * h) / (n.ins.length + 1)) })),
-        outs: Array.from({ length: outCount }, (_, k) => ({ x: r1(nx + w), y: r1(y + ((k + 1) * h) / (outCount + 1)) })),
+        ins: n.ins.map((_, k) => ({ x: r1(nx), y: r1(y + ((2 * k + 1) * h) / (2 * n.ins.length)) })),
+        outs: Array.from({ length: outCount }, (_, k) => ({ x: r1(nx + w), y: r1(y + ((2 * k + 1) * h) / (2 * outCount)) })),
       });
       y += h + NODE_GAP;
     }
@@ -133,7 +137,7 @@ export function layoutDesign(design: Design, nameOf: (chipId: number) => string)
 
   const outPins = Array.from({ length: design.nOut }, (_, index) => {
     const y = middle + (index - (design.nOut - 1) / 2) * PIN_GAP;
-    return { index, x: outX + 14, y, port: { x: outX, y } };
+    return { index, x: outX + PIN_PORT, y, port: { x: outX, y } };
   });
 
   const wires: LaidWire[] = [];
@@ -163,7 +167,7 @@ export function layoutDesign(design: Design, nameOf: (chipId: number) => string)
   design.outs.forEach((s, index) => connect(s, outPins[index]!.port, { out: index }, `out.${index}`));
 
   return {
-    width: r1(outX + 14 + 14 + 70 + MARGIN),
+    width: r1(outX + PIN_PORT + 14 + 70 + MARGIN),
     height: r1(MARGIN * 2 + core + (loops > 0 ? 16 + LANE * loops : 0)),
     nodes: design.nodes.map((n) => placed.get(n.id)!).filter((n) => n !== undefined),
     inPins: inPins.map((p) => ({ ...p, y: r1(p.y), port: { x: p.port.x, y: r1(p.port.y) } })),
