@@ -1,4 +1,4 @@
-import { FIRST_INPUT, parseNetlist, type NetRecord } from "./netlist";
+import { FIRST_INPUT, parseNetlist, type NetRecord } from "./netlist.ts";
 
 /** One reference chip as read from the chain (src/data/chips.json). */
 export interface ChipData {

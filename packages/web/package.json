@@ -9,7 +9,8 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "chips": "node scripts/fetch-chips.mjs"
+    "chips": "node scripts/fetch-chips.mjs",
+    "check:sim": "node scripts/check-sim.ts"
   },
   "dependencies": {
     "gsap": "3.15.1",
