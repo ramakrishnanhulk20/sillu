@@ -1,19 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { formatEther, hexToBytes } from "viem";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { T } from "@/components/T";
+import { nextStep, type Armed, type Spot } from "@/lib/coach.ts";
 import { loadCourse, loadRows, SILLU_CIRCUITS, type CourseLesson } from "@/lib/course.ts";
-import { compile, type Design, type Problem, type Source } from "@/lib/design.ts";
-import { layoutDesign, type LaidNode, type Target } from "@/lib/editor-layout.ts";
+import { compile, type Design, type Source } from "@/lib/design.ts";
+import { layoutDesign, type EditorLayout, type LaidNode, type Port, type Target } from "@/lib/editor-layout.ts";
+import { LESSON_TEXT, pinNames } from "@/lib/lesson-text.ts";
 import { Simulator } from "@/lib/sim.ts";
 
 const DRAFT = 0;
-const LETTERS = "ABCDEFGHIJKLMNOP";
 const ROWS_SHOWN = 16;
-
-type Armed = { end: "source"; source: Source } | { end: "target"; target: Target } | null;
+const WIDE_INPUTS = 5;
 
 interface TestRow {
   inputs: number[];
@@ -23,8 +23,7 @@ interface TestRow {
 }
 
 const bit = (bytes: Uint8Array, i: number) => ((bytes[i >> 3] ?? 0) >> (i & 7)) & 1;
-const sameSource = (a: Source | null, b: Source) => a !== null && JSON.stringify(a) === JSON.stringify(b);
-const sameTarget = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const empty = (lesson: CourseLesson): Design => ({ nIn: lesson.nIn, nOut: lesson.nOut, nodes: [], outs: Array.from({ length: lesson.nOut }, () => null) });
 
 function nandPath(n: LaidNode): string {
@@ -33,11 +32,26 @@ function nandPath(n: LaidNode): string {
   return `M${n.x} ${n.y}H${n.x + flat}A${r} ${r} 0 0 1 ${n.x + flat} ${n.y + n.h}H${n.x}Z`;
 }
 
-function problemText(p: Problem): { en: string; zh: string } {
-  if (p.kind === "open-input") return { en: "A part has an input with nothing joined to it.", zh: "有一个零件的输入还没有接线。" };
-  if (p.kind === "open-output") return { en: "An output has nothing joined to it.", zh: "有一个输出还没有接线。" };
-  if (p.kind === "loop") return { en: "Some gates feed each other in a circle. A loop needs a LATCH in it.", zh: "有几个门互相连成了一个圈。回路里必须有一个 LATCH。" };
-  return { en: "A wire comes from a part that is no longer there.", zh: "有一根线来自已经删除的零件。" };
+/** Where a port is drawn, which is a little outside the part it belongs to. */
+function sourcePoint(layout: EditorLayout, s: Source): Port | undefined {
+  if (s.from === "input") {
+    const pin = layout.inPins[s.index];
+    return pin && { x: pin.port.x + 8, y: pin.port.y };
+  }
+  if (s.from === "node") {
+    const p = layout.nodes.find((n) => n.id === s.id)?.outs[s.port];
+    return p && { x: p.x + 5, y: p.y };
+  }
+  return undefined;
+}
+
+function targetPoint(layout: EditorLayout, t: Target): Port | undefined {
+  if ("out" in t) {
+    const pin = layout.outPins[t.out];
+    return pin && { x: pin.port.x - 8, y: pin.port.y };
+  }
+  const p = layout.nodes.find((n) => n.id === t.node)?.ins[t.port];
+  return p && { x: p.x - 3, y: p.y };
 }
 
 /** Runs the lesson's stored rows against a compiled netlist: every run from a cleared chip. */
@@ -64,6 +78,40 @@ function runTests(lesson: CourseLesson, rows: Uint8Array, netlist: string | null
   return out;
 }
 
+const REACH = 13;
+
+/** How far a press may land from a port and still count: never past the halfway point to the next port of the same part. */
+function reachOf(ports: Port[]): number {
+  if (ports.length < 2) return REACH;
+  return Math.min(REACH, (ports[1]!.y - ports[0]!.y) / 2 - 0.5);
+}
+
+/** A port to press. The ring that shows is small; the area that takes the press is not. */
+function PortDot({ at, className, label, onPress, reach = REACH }: { at: Port; className: string; label: string; onPress: () => void; reach?: number }) {
+  const key = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onPress();
+    }
+  };
+  return (
+    <g
+      className={className}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        onPress();
+      }}
+      onKeyDown={key}
+    >
+      <circle className="ed-hit" cx={at.x} cy={at.y} r={reach} />
+      <circle className="ed-dot" cx={at.x} cy={at.y} r="5.5" />
+    </g>
+  );
+}
+
 export function LessonScreen() {
   const [course, setCourse] = useState<CourseLesson[] | "failed" | null>(null);
   const [place, setPlace] = useState(1);
@@ -73,6 +121,11 @@ export function LessonScreen() {
   const [armed, setArmed] = useState<Armed>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [made, setMade] = useState(0);
+  const [tried, setTried] = useState(false);
+  const [guide, setGuide] = useState(true);
+  const [hinted, setHinted] = useState(false);
+  const [pointer, setPointer] = useState<Port | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     const asked = Number(new URLSearchParams(window.location.search).get("n") ?? "1");
@@ -88,6 +141,8 @@ export function LessonScreen() {
     setInputs(Array.from({ length: lesson.nIn }, () => 0));
     setArmed(null);
     setSelected(null);
+    setTried(false);
+    setHinted(false);
     setRows(null);
     let current = true;
     loadRows(lesson.id).then(
@@ -98,6 +153,14 @@ export function LessonScreen() {
       current = false;
     };
   }, [lesson?.id]);
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setArmed(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const compiled = useMemo(() => (design === null ? null : compile(design, SILLU_CIRCUITS)), [design]);
   const layout = useMemo(() => (design === null ? null : layoutDesign(design, (id) => `chip ${id}`)), [design]);
@@ -126,6 +189,9 @@ export function LessonScreen() {
     );
   }
 
+  const pins = pinNames(lesson.name, lesson.nIn, lesson.nOut);
+  const text = LESSON_TEXT[lesson.name];
+
   const valueOf = (s: Source | null): number => {
     if (s === null || s.from === "low") return 0;
     if (s.from === "high") return 1;
@@ -135,40 +201,40 @@ export function LessonScreen() {
     return signal === undefined ? 0 : (live.trace.signals[signal] ?? 0);
   };
 
-  const join = (source: Source, target: Target) => {
-    setDesign((d) => {
-      if (d === null) return d;
-      if ("out" in target) return { ...d, outs: d.outs.map((s, i) => (i === target.out ? source : s)) };
-      return { ...d, nodes: d.nodes.map((n) => (n.id === target.node ? ({ ...n, ins: n.ins.map((s, i) => (i === target.port ? source : s)) } as typeof n) : n)) };
-    });
-    setArmed(null);
+  const change = (next: (d: Design) => Design) => {
+    setDesign((d) => (d === null ? d : next(d)));
+    setTried(false);
   };
-  const unjoin = (target: Target) => {
-    setDesign((d) => {
-      if (d === null) return d;
-      if ("out" in target) return { ...d, outs: d.outs.map((s, i) => (i === target.out ? null : s)) };
-      return { ...d, nodes: d.nodes.map((n) => (n.id === target.node ? ({ ...n, ins: n.ins.map((s, i) => (i === target.port ? null : s)) } as typeof n) : n)) };
-    });
+  const setInput = (target: Target, source: Source | null) =>
+    change((d) =>
+      "out" in target
+        ? { ...d, outs: d.outs.map((s, i) => (i === target.out ? source : s)) }
+        : { ...d, nodes: d.nodes.map((n) => (n.id === target.node ? ({ ...n, ins: n.ins.map((s, i) => (i === target.port ? source : s)) } as typeof n) : n)) },
+    );
+  const join = (source: Source, target: Target) => {
+    setInput(target, source);
+    setArmed(null);
+    setPointer(null);
   };
   const pressSource = (source: Source) => {
-    if (armed?.end === "target") join(source, armed.target);
-    else setArmed(armed?.end === "source" && sameSource(armed.source, source) ? null : { end: "source", source });
+    if (armed?.end === "target") return join(source, armed.target);
+    setPointer(null);
+    setArmed(armed?.end === "source" && same(armed.source, source) ? null : { end: "source", source });
   };
   const pressTarget = (target: Target, joined: boolean) => {
     if (armed?.end === "source") return join(armed.source, target);
-    if (joined) unjoin(target);
-    setArmed(armed?.end === "target" && sameTarget(armed.target, target) ? null : { end: "target", target });
+    if (joined) setInput(target, null);
+    setPointer(null);
+    setArmed(armed?.end === "target" && same(armed.target, target) ? null : { end: "target", target });
   };
   const add = (kind: "nand" | "latch") => {
     const id = `p${made + 1}`;
     setMade(made + 1);
-    setDesign((d) => (d === null ? d : { ...d, nodes: [...d.nodes, kind === "nand" ? { id, kind, ins: [null, null] } : { id, kind, ins: [null] }] }));
+    change((d) => ({ ...d, nodes: [...d.nodes, kind === "nand" ? { id, kind, ins: [null, null] } : { id, kind, ins: [null] }] }));
   };
   const remove = (id: string) => {
     const gone = (s: Source | null) => (s !== null && s.from === "node" && s.id === id ? null : s);
-    setDesign((d) =>
-      d === null ? d : { ...d, nodes: d.nodes.filter((n) => n.id !== id).map((n) => ({ ...n, ins: n.ins.map(gone) }) as typeof n), outs: d.outs.map(gone) },
-    );
+    change((d) => ({ ...d, nodes: d.nodes.filter((n) => n.id !== id).map((n) => ({ ...n, ins: n.ins.map(gone) }) as typeof n), outs: d.outs.map(gone) }));
     setSelected(null);
     setArmed(null);
   };
@@ -178,25 +244,52 @@ export function LessonScreen() {
       act();
     }
   };
+  const follow = (e: PointerEvent<SVGSVGElement>) => {
+    if (armed === null || svg.current === null) return;
+    const matrix = svg.current.getScreenCTM();
+    if (matrix === null) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+    setPointer({ x: p.x, y: p.y });
+  };
 
   const parts = compiled.ok ? compiled.nands + compiled.latches : design.nodes.filter((n) => n.kind !== "ref").length;
-  const passed = tests?.filter((t) => t.right).length ?? 0;
+  const passed = compiled.ok ? (tests?.filter((t) => t.right).length ?? 0) : 0;
   const total = tests?.length ?? 0;
-  const allRight = compiled.ok && total > 0 && passed === total;
   const overParts = parts > lesson.maxParts;
+  const allRight = compiled.ok && total > 0 && passed === total;
+  const wide = lesson.nIn > WIDE_INPUTS;
   const shown = tests === null ? [] : total <= ROWS_SHOWN ? tests : tests.filter((t) => !t.right).slice(0, 8);
-  const hint: { en: string; zh: string } =
-    armed === null
-      ? design.nodes.length === 0
-        ? { en: "Start by adding a NAND gate.", zh: "先添加一个 NAND 门。" }
-        : { en: "Press a small round port, then the port to join it to. Press a switch to try your chip.", zh: "先点一个小圆端口，再点要连接的端口。点左边的开关可以试试你的芯片。" }
-      : armed.end === "source"
-        ? { en: "Now press the input it should feed.", zh: "现在点它要连到的输入端口。" }
-        : { en: "Now press where the signal comes from.", zh: "现在点信号的来源端口。" };
 
-  const portClass = (isArmed: boolean, open: boolean) => `ed-port${isArmed ? " is-armed" : ""}${open ? " is-open" : ""}`;
-  const armedSource = (s: Source) => armed?.end === "source" && sameSource(armed.source, s);
-  const armedTarget = (t: Target) => armed?.end === "target" && sameTarget(armed.target, t);
+  const step = nextStep({
+    design,
+    armed,
+    compiles: compiled.ok,
+    loop: !compiled.ok && compiled.problems.some((p) => p.kind === "loop"),
+    passed,
+    total,
+    overParts,
+    stateful: lesson.stateful,
+    walkthrough: lesson.place === 1,
+    tried,
+  });
+  const spots = guide ? step.spots : [];
+  const pointsAt = (spot: Spot) => spots.some((s) => same(s, spot));
+
+  const beacons: Port[] = [];
+  for (const s of spots) {
+    const at = s.kind === "source" ? sourcePoint(layout, s.source) : s.kind === "target" ? targetPoint(layout, s.target) : undefined;
+    if (at !== undefined) beacons.push(at);
+  }
+  const armedAt = armed === null ? undefined : armed.end === "source" ? sourcePoint(layout, armed.source) : targetPoint(layout, armed.target);
+
+  const portClass = (role: "source" | "target", isArmed: boolean, open: boolean) =>
+    `ed-port is-${role}${isArmed ? " is-armed" : ""}${open ? " is-open" : ""}`;
+  const armedSource = (s: Source) => armed?.end === "source" && same(armed.source, s);
+  const armedTarget = (t: Target) => armed?.end === "target" && same(armed.target, t);
+  const previous = course.find((l) => l.place === lesson.place - 1);
+  const following = course.find((l) => l.place === lesson.place + 1);
+
+  const guideText = (words: { en: string; zh: string }, className: string): ReactNode => <T as="p" className={className} en={words.en} zh={words.zh} />;
 
   return (
     <main className="lesson">
@@ -207,6 +300,18 @@ export function LessonScreen() {
         <p className="label lesson-place">
           <T en={`Lesson ${lesson.place} of ${course.length}`} zh={`第 ${lesson.place} 课，共 ${course.length} 课`} />
         </p>
+        <nav className="lesson-nav label" aria-label="Lessons">
+          {previous ? (
+            <a className="navlink" href={`?n=${previous.place}`}>
+              <T en={`Back: ${previous.name}`} zh={`上一课：${previous.name}`} />
+            </a>
+          ) : null}
+          {following ? (
+            <a className="navlink" href={`?n=${following.place}`}>
+              <T en={`Next: ${following.name}`} zh={`下一课：${following.name}`} />
+            </a>
+          ) : null}
+        </nav>
         <div className="lesson-bar-end">
           <LanguageSwitch />
         </div>
@@ -215,23 +320,27 @@ export function LessonScreen() {
       <div className="lesson-grid">
         <section className="lesson-brief">
           <h1 className="lesson-title">{lesson.name}</h1>
-          <T
-            as="p"
-            className="lesson-text"
-            en={`Build a chip with ${lesson.nIn} ${lesson.nIn === 1 ? "input" : "inputs"} and ${lesson.nOut} ${lesson.nOut === 1 ? "output" : "outputs"} that gives the answers below. The answers are the ones stored on X Layer for this lesson.`}
-            zh={`做一颗有 ${lesson.nIn} 个输入、${lesson.nOut} 个输出的芯片，让它给出下面的答案。这些答案就是 X Layer 上为这节课保存的答案。`}
-          />
+          {text ? (
+            <T as="p" className="lesson-text" en={text.goal.en} zh={text.goal.zh} />
+          ) : (
+            <T
+              as="p"
+              className="lesson-text"
+              en={`Build a chip with ${lesson.nIn} inputs and ${lesson.nOut} outputs that gives the answers below.`}
+              zh={`做一颗有 ${lesson.nIn} 个输入、${lesson.nOut} 个输出的芯片，让它给出下面的答案。`}
+            />
+          )}
 
           <h2 className="label lesson-heading">
-            <T en="Tests" zh="测试" />
+            <T en="The answers it must give" zh="它必须给出的答案" />
           </h2>
           {tests === null ? (
-            <T as="p" className="lesson-note" en="Reading the tests." zh="正在读取测试。" />
+            <T as="p" className="lesson-note" en="Reading the answers from X Layer." zh="正在从 X Layer 读取答案。" />
           ) : (
-            <>
+            <div className={pointsAt({ kind: "tests" }) ? "tests-wrap is-spot" : "tests-wrap"}>
               <p className={`lesson-score${allRight ? " is-right" : ""}`} aria-live="polite">
                 <span className="figure-number">
-                  {compiled.ok ? passed : 0} / {total}
+                  {passed} / {total}
                 </span>
                 <T en={lesson.stateful ? "beats right" : "rows right"} zh={lesson.stateful ? "拍正确" : "行正确"} />
               </p>
@@ -239,9 +348,13 @@ export function LessonScreen() {
                 <table className="tests">
                   <thead>
                     <tr>
-                      {Array.from({ length: lesson.nIn }, (_, i) => (
-                        <th key={`i${i}`}>{LETTERS[i]}</th>
-                      ))}
+                      {wide ? (
+                        <th>
+                          <T en="inputs" zh="输入" />
+                        </th>
+                      ) : (
+                        pins.ins.map((name) => <th key={name}>{name}</th>)
+                      )}
                       <th className="tests-gap">
                         <T en="wants" zh="应为" />
                       </th>
@@ -255,11 +368,22 @@ export function LessonScreen() {
                       <tr
                         key={i}
                         className={t.got === null ? undefined : t.right ? "is-right" : "is-wrong"}
-                        {...(lesson.stateful ? {} : { tabIndex: 0, role: "button", onClick: () => setInputs(t.inputs), onKeyDown: onKey(() => setInputs(t.inputs)) })}
+                        {...(lesson.stateful
+                          ? {}
+                          : {
+                              tabIndex: 0,
+                              role: "button",
+                              onClick: () => {
+                                setInputs(t.inputs);
+                                setTried(true);
+                              },
+                              onKeyDown: onKey(() => {
+                                setInputs(t.inputs);
+                                setTried(true);
+                              }),
+                            })}
                       >
-                        {t.inputs.map((v, k) => (
-                          <td key={k}>{v}</td>
-                        ))}
+                        {wide ? <td>{t.inputs.join("")}</td> : t.inputs.map((v, k) => <td key={k}>{v}</td>)}
                         <td className="tests-gap">{t.expected.join("")}</td>
                         <td>{t.got === null ? "?" : t.got.join("")}</td>
                       </tr>
@@ -267,16 +391,68 @@ export function LessonScreen() {
                   </tbody>
                 </table>
               ) : null}
-              {total > ROWS_SHOWN && compiled.ok && passed < total ? (
-                <T as="p" className="lesson-note" en="The first rows your chip gets wrong are shown." zh="这里显示的是你的芯片最先答错的几行。" />
-              ) : null}
-            </>
+              <T
+                as="p"
+                className="lesson-note"
+                en={
+                  total > ROWS_SHOWN
+                    ? compiled.ok && passed < total
+                      ? "The first rows your chip gets wrong are shown. These answers are stored on X Layer."
+                      : "These answers are stored on X Layer."
+                    : lesson.stateful
+                      ? "These answers are stored on X Layer."
+                      : "These answers are stored on X Layer. Press a row to set the switches to it."
+                }
+                zh={
+                  total > ROWS_SHOWN
+                    ? compiled.ok && passed < total
+                      ? "这里显示的是你的芯片最先答错的几行。这些答案保存在 X Layer 上。"
+                      : "这些答案保存在 X Layer 上。"
+                    : lesson.stateful
+                      ? "这些答案保存在 X Layer 上。"
+                      : "这些答案保存在 X Layer 上。点一行，开关会变成那一行的输入。"
+                }
+              />
+            </div>
           )}
         </section>
 
         <section className="lesson-work">
+          {guide ? (
+            <div className={`coach${step.done ? " is-done" : ""}`} aria-live="polite">
+              <div className="coach-head">
+                <p className="label coach-label">
+                  <T en="Guide" zh="向导" />
+                  {step.step ? (
+                    <span className="coach-count">
+                      <T en={`step ${step.step} of ${step.of}`} zh={`第 ${step.step} 步，共 ${step.of} 步`} />
+                    </span>
+                  ) : null}
+                </p>
+                <button type="button" className="coach-quiet" onClick={() => setGuide(false)}>
+                  <T en="Hide guide" zh="隐藏向导" />
+                </button>
+              </div>
+              {guideText(step.say, "coach-say")}
+              {step.why ? guideText(step.why, "coach-why") : null}
+              {text && lesson.place !== 1 ? (
+                hinted ? (
+                  guideText(text.hint, "coach-hint")
+                ) : (
+                  <button type="button" className="coach-quiet coach-ask" onClick={() => setHinted(true)}>
+                    <T en="Stuck? Show a hint" zh="卡住了？看一个提示" />
+                  </button>
+                )
+              ) : null}
+            </div>
+          ) : (
+            <button type="button" className="coach-quiet coach-back" onClick={() => setGuide(true)}>
+              <T en="Show the guide" zh="显示向导" />
+            </button>
+          )}
+
           <div className="lesson-tools">
-            <button type="button" className="ghost ghost-strong" onClick={() => add("nand")}>
+            <button type="button" className={`ghost ghost-strong${pointsAt({ kind: "add" }) ? " is-spot" : ""}`} onClick={() => add("nand")}>
               <T en="Add NAND" zh="添加 NAND" />
             </button>
             {lesson.stateful ? (
@@ -292,7 +468,7 @@ export function LessonScreen() {
               className="ghost"
               disabled={design.nodes.length === 0}
               onClick={() => {
-                setDesign(empty(lesson));
+                change(() => empty(lesson));
                 setArmed(null);
                 setSelected(null);
               }}
@@ -302,15 +478,45 @@ export function LessonScreen() {
           </div>
 
           <div className="lesson-canvas">
-            <svg className="schem ed" viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ minWidth: Math.round(layout.width * 0.9), maxWidth: Math.round(layout.width * 1.6) }} role="group" aria-label="Your chip">
+            <svg
+              ref={svg}
+              className={`schem ed${armed ? ` is-arming-${armed.end}` : ""}`}
+              viewBox={`0 0 ${layout.width} ${layout.height}`}
+              style={{ "--w": layout.width } as CSSProperties}
+              role="group"
+              aria-label="Your chip"
+              onPointerMove={follow}
+              onPointerLeave={() => setPointer(null)}
+              onClick={() => {
+                setArmed(null);
+                setPointer(null);
+              }}
+            >
               {layout.wires.map((w) => (
-                <path key={w.key} className={valueOf(w.source) === 1 ? "schem-wire is-high" : "schem-wire"} d={w.d} />
+                <g
+                  key={w.key}
+                  className="ed-wire"
+                  role="button"
+                  tabIndex={0}
+                  aria-label="wire: press to remove"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setInput(w.target, null);
+                  }}
+                  onKeyDown={onKey(() => setInput(w.target, null))}
+                >
+                  <path className="ed-wire-hit" d={w.d} />
+                  <path className={valueOf(w.source) === 1 ? "schem-wire is-high" : "schem-wire"} d={w.d} />
+                </g>
               ))}
+
+              {armedAt && pointer ? <line className="ed-band" x1={armedAt.x} y1={armedAt.y} x2={pointer.x} y2={pointer.y} /> : null}
 
               {layout.nodes.map((n) => {
                 const node = design.nodes.find((x) => x.id === n.id)!;
                 const lit = valueOf({ from: "node", id: n.id, port: 0 }) === 1;
                 const picked = selected === n.id;
+                const pick = () => setSelected(picked ? null : n.id);
                 return (
                   <g key={n.id}>
                     <g
@@ -318,8 +524,11 @@ export function LessonScreen() {
                       role="button"
                       tabIndex={0}
                       aria-label={`${n.kind} part${picked ? ", selected" : ""}`}
-                      onClick={() => setSelected(picked ? null : n.id)}
-                      onKeyDown={onKey(() => setSelected(picked ? null : n.id))}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        pick();
+                      }}
+                      onKeyDown={onKey(pick)}
                     >
                       {n.kind === "nand" ? (
                         <>
@@ -333,38 +542,30 @@ export function LessonScreen() {
                         </>
                       )}
                     </g>
-                    {n.ins.map((p, port) => {
+                    {n.ins.map((_, port) => {
                       const target = { node: n.id, port };
                       const joined = node.ins[port] !== null;
                       return (
-                        <circle
+                        <PortDot
                           key={`i${port}`}
-                          className={portClass(armedTarget(target), !joined)}
-                          cx={p.x - 2}
-                          cy={p.y}
-                          r="5.5"
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`input ${port + 1} of a ${n.kind}${joined ? ", joined" : ", open"}`}
-                          onClick={() => pressTarget(target, joined)}
-                          onKeyDown={onKey(() => pressTarget(target, joined))}
+                          at={targetPoint(layout, target)!}
+                          className={portClass("target", armedTarget(target), !joined)}
+                          label={`input ${port + 1} of a ${n.kind}${joined ? ", joined" : ", open"}`}
+                          onPress={() => pressTarget(target, joined)}
+                          reach={reachOf(n.ins)}
                         />
                       );
                     })}
-                    {n.outs.map((p, port) => {
+                    {n.outs.map((_, port) => {
                       const source: Source = { from: "node", id: n.id, port };
                       return (
-                        <circle
+                        <PortDot
                           key={`o${port}`}
-                          className={portClass(armedSource(source), false)}
-                          cx={p.x + 4}
-                          cy={p.y}
-                          r="5.5"
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`output of a ${n.kind}`}
-                          onClick={() => pressSource(source)}
-                          onKeyDown={onKey(() => pressSource(source))}
+                          at={sourcePoint(layout, source)!}
+                          className={portClass("source", armedSource(source), false)}
+                          label={`output of a ${n.kind}`}
+                          onPress={() => pressSource(source)}
+                          reach={reachOf(n.outs)}
                         />
                       );
                     })}
@@ -375,29 +576,36 @@ export function LessonScreen() {
               {layout.inPins.map((p) => {
                 const on = inputs[p.index] === 1;
                 const source: Source = { from: "input", index: p.index };
-                const flip = () => setInputs((v) => v.map((x, i) => (i === p.index ? 1 - x : x)));
+                const name = pins.ins[p.index]!;
+                const flip = () => {
+                  setInputs((v) => v.map((x, i) => (i === p.index ? 1 - x : x)));
+                  setTried(true);
+                };
                 return (
                   <g key={`in${p.index}`}>
-                    <g className={`schem-switch${on ? " is-high" : ""}`} role="switch" aria-checked={on} aria-label={`input ${LETTERS[p.index]}`} tabIndex={0} onClick={flip} onKeyDown={onKey(flip)}>
+                    {pointsAt({ kind: "switch", index: p.index }) ? <circle className="ed-beacon" cx={p.x} cy={p.y} r="13" /> : null}
+                    <g
+                      className={`schem-switch${on ? " is-high" : ""}`}
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`switch ${name}`}
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        flip();
+                      }}
+                      onKeyDown={onKey(flip)}
+                    >
                       <text className="schem-label" x={p.x - 22} y={p.y + 4} textAnchor="end">
-                        {LETTERS[p.index]}
+                        {name}
                       </text>
                       <circle cx={p.x} cy={p.y} r="13" />
                       <text className="schem-value" x={p.x} y={p.y + 4} textAnchor="middle">
                         {on ? "1" : "0"}
                       </text>
                     </g>
-                    <circle
-                      className={portClass(armedSource(source), false)}
-                      cx={p.port.x + 8}
-                      cy={p.port.y}
-                      r="6"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`port of input ${LETTERS[p.index]}`}
-                      onClick={() => pressSource(source)}
-                      onKeyDown={onKey(() => pressSource(source))}
-                    />
+                    <line className={on ? "schem-wire is-high" : "schem-wire"} x1={p.x + 13} y1={p.y} x2={p.port.x + 8} y2={p.y} />
+                    <PortDot at={sourcePoint(layout, source)!} className={portClass("source", armedSource(source), false)} label={`port of input ${name}`} onPress={() => pressSource(source)} />
                   </g>
                 );
               })}
@@ -406,6 +614,7 @@ export function LessonScreen() {
                 const on = valueOf(design.outs[p.index] ?? null) === 1;
                 const target = { out: p.index };
                 const joined = design.outs[p.index] !== null;
+                const name = pins.outs[p.index]!;
                 return (
                   <g key={`out${p.index}`}>
                     <g className={on ? "schem-lamp is-high" : "schem-lamp"}>
@@ -414,38 +623,20 @@ export function LessonScreen() {
                         {on ? "1" : "0"}
                       </text>
                       <text className="schem-label" x={p.x + 22} y={p.y + 4}>
-                        {lesson.nOut === 1 ? "out" : `out ${p.index + 1}`}
+                        {name}
                       </text>
                     </g>
-                    <circle
-                      className={portClass(armedTarget(target), !joined)}
-                      cx={p.port.x - 8}
-                      cy={p.port.y}
-                      r="6"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`output ${p.index + 1}${joined ? ", joined" : ", open"}`}
-                      onClick={() => pressTarget(target, joined)}
-                      onKeyDown={onKey(() => pressTarget(target, joined))}
-                    />
+                    <line className={on ? "schem-wire is-high" : "schem-wire"} x1={p.port.x - 8} y1={p.y} x2={p.x - 12} y2={p.y} />
+                    <PortDot at={targetPoint(layout, target)!} className={portClass("target", armedTarget(target), !joined)} label={`output ${name}${joined ? ", joined" : ", open"}`} onPress={() => pressTarget(target, joined)} />
                   </g>
                 );
               })}
+
+              {beacons.map((at, i) => (
+                <circle key={i} className="ed-beacon" cx={at.x} cy={at.y} r="6" />
+              ))}
             </svg>
           </div>
-
-          <p className="lesson-hint" aria-live="polite">
-            <T en={hint.en} zh={hint.zh} />
-          </p>
-          {!compiled.ok && design.nodes.length > 0 ? (
-            <ul className="lesson-problems">
-              {[...new Map(compiled.problems.map((p) => [p.kind, p])).values()].map((p) => (
-                <li key={p.kind}>
-                  <T en={problemText(p).en} zh={problemText(p).zh} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
 
           <div className="lesson-result">
             <dl className="lesson-facts">

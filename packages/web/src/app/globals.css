@@ -1321,6 +1321,15 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 
 .ed {
   margin: 0 auto;
+  min-width: calc(var(--w) * 0.9px);
+  max-width: calc(var(--w) * 1.6px);
+}
+
+/* A finger needs more room than a mouse: the board grows and scrolls sideways instead of shrinking. */
+@media (pointer: coarse) {
+  .ed {
+    min-width: calc(var(--w) * 1.25px);
+  }
 }
 
 .ed-part {
@@ -1348,45 +1357,181 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 }
 
 .ed-port {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 150ms ease-out;
+}
+
+.ed-hit {
+  fill: transparent;
+}
+
+.ed-dot {
   fill: var(--color-ink);
   stroke: #8a8a8a;
   stroke-width: 1.6;
-  cursor: pointer;
-  outline: none;
   transition:
     fill 150ms ease-out,
     stroke 150ms ease-out;
 }
 
-.ed-port:hover,
-.ed-port:focus-visible {
+.ed-port:hover .ed-dot,
+.ed-port:focus-visible .ed-dot {
   stroke: var(--color-text);
   fill: #2a2a2d;
 }
 
-.ed-port.is-open {
+.ed-port.is-open .ed-dot {
   stroke: var(--color-copper);
+  stroke-width: 2;
 }
 
-.ed-port.is-armed {
+.ed-port.is-armed .ed-dot {
   fill: var(--color-copper-hi);
   stroke: var(--color-copper-hi);
 }
 
-.lesson-hint {
-  margin-top: 14px;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  color: var(--color-text-2);
+/* While a wire is being made, the ports it cannot end on step back. */
+.ed.is-arming-source .ed-port.is-source:not(.is-armed),
+.ed.is-arming-target .ed-port.is-target:not(.is-armed) {
+  opacity: 0.3;
 }
 
-.lesson-problems {
-  margin-top: 8px;
-  display: grid;
-  gap: 4px;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
+.ed.is-arming-source .ed-port.is-target .ed-dot,
+.ed.is-arming-target .ed-port.is-source .ed-dot {
+  stroke: var(--color-copper-hi);
+}
+
+.ed-wire {
+  cursor: pointer;
+  outline: none;
+}
+
+.ed-wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+}
+
+.ed-wire:hover .schem-wire,
+.ed-wire:focus-visible .schem-wire {
+  stroke: var(--color-text);
+  stroke-dasharray: 4 3;
+}
+
+.ed-band {
+  stroke: var(--color-copper-hi);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+
+.ed-beacon {
+  fill: none;
+  stroke: var(--color-copper-hi);
+  stroke-width: 2;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beacon 1400ms ease-out infinite;
+}
+
+.ghost.is-spot,
+.tests-wrap.is-spot {
+  animation: spot 1400ms ease-out infinite;
+}
+
+.tests-wrap {
+  border-radius: 8px;
+}
+
+.coach {
+  margin-bottom: 20px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--color-copper-lo);
+  border-left: 3px solid var(--color-copper);
+  border-radius: 10px;
+  background: rgba(217, 130, 43, 0.06);
+}
+
+.coach.is-done {
+  border-color: var(--color-copper-hi);
+  background: rgba(242, 179, 107, 0.1);
+}
+
+.coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.coach-label {
+  display: flex;
+  gap: 14px;
+  color: var(--color-copper-hi);
+  letter-spacing: 0.12em;
+}
+
+.coach-count {
   color: var(--color-text-3);
+}
+
+.coach-say {
+  margin-top: 10px;
+  font-size: clamp(1.25rem, 1.9vw, 1.625rem);
+  font-weight: 600;
+  line-height: 1.18;
+  color: var(--color-text);
+  max-width: 34ch;
+}
+
+.coach-say[data-l="zh"] {
+  line-height: 1.45;
+}
+
+.coach-why,
+.coach-hint {
+  margin-top: 8px;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--color-text-2);
+  max-width: 52ch;
+}
+
+.coach-hint {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-copper-lo);
+  color: var(--color-text);
+}
+
+.coach-quiet {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+  cursor: pointer;
+  transition: color 150ms ease-out;
+}
+
+.coach-quiet:hover {
+  color: var(--color-text);
+}
+
+.coach-ask {
+  margin-top: 14px;
+  color: var(--color-copper-hi);
+}
+
+.coach-back {
+  margin-bottom: 16px;
+}
+
+.lesson-nav {
+  display: flex;
+  gap: 24px;
+  margin-left: 12px;
 }
 
 .lesson-result {
@@ -1457,5 +1602,45 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 
   .lesson-facts {
     gap: 24px;
+  }
+}
+
+@keyframes beacon {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes spot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(242, 179, 107, 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(242, 179, 107, 0);
+  }
+}
+
+@media (max-width: 860px) {
+  .lesson-nav {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-beacon {
+    animation: none;
+    transform: scale(2);
+    opacity: 0.8;
+  }
+
+  .ghost.is-spot,
+  .tests-wrap.is-spot {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(242, 179, 107, 0.7);
   }
 }
