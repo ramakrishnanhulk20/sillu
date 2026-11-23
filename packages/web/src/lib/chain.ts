@@ -1,10 +1,9 @@
 import { createPublicClient, fallback, http, parseAbi } from "viem";
+import { RPC_URLS, XLAYER_CHAIN_ID } from "./site.ts";
 
 /** X Layer mainnet and the Sillu contracts on it. Addresses are public and fixed. */
-export const XLAYER_CHAIN_ID = 196;
+export { XLAYER_CHAIN_ID };
 export const SILLU_CIRCUITS = "0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4" as const;
-
-const RPC_URLS = ["https://xlayerrpc.okx.com", "https://rpc.xlayer.tech"] as const;
 
 const circuitsAbi = parseAbi(["function nextId() view returns (uint256)"]);
 

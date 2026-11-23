@@ -1,0 +1,42 @@
+/**
+ * Where the site reads and writes. The defaults are X Layer mainnet and the live relay. Every one can
+ * be set at build time, which is how the site is pointed at a private copy of the chain for testing.
+ */
+const env = {
+  rpc: process.env.NEXT_PUBLIC_RPC_URL,
+  relay: process.env.NEXT_PUBLIC_RELAY_URL,
+  privy: process.env.NEXT_PUBLIC_PRIVY_APP_ID,
+  forkWallet: process.env.NEXT_PUBLIC_FORK_WALLET,
+  forkTokens: process.env.NEXT_PUBLIC_FORK_TOKENS_URL,
+};
+
+const set = (v: string | undefined): v is string => v !== undefined && v.trim() !== "";
+const loopback = (url: string) => {
+  try {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
+export const XLAYER_CHAIN_ID = 196;
+
+/** Tried in order; the first that answers is used. */
+export const RPC_URLS: readonly string[] = set(env.rpc) ? [env.rpc] : ["https://xlayerrpc.okx.com", "https://rpc.xlayer.tech"];
+
+export const RELAY_URL = set(env.relay) ? env.relay.replace(/\/$/, "") : "https://sillu-relay.ramakrishnanhulk20.workers.dev";
+
+/** A Privy app id is public by design: it ships in every page that offers sign-in. */
+export const PRIVY_APP_ID = set(env.privy) ? env.privy : "cmwixqnlr01ye0hlesc0sxei0";
+
+/**
+ * Set only when the site reads a private copy of the chain on this machine and was built to use that
+ * node's own first account in place of sign-in. It cannot be switched on against a real network: the
+ * RPC must be a loopback address, and a real node holds no account to lend.
+ */
+export const FORK_WALLET: { rpc: string; tokensUrl: string | null } | null =
+  env.forkWallet === "1" && set(env.rpc) && loopback(env.rpc) ? { rpc: env.rpc, tokensUrl: set(env.forkTokens) && loopback(env.forkTokens) ? env.forkTokens : null } : null;
+
+export const EXPLORER = "https://www.oklink.com/xlayer";
+export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
+export const addressUrl = (address: string) => `${EXPLORER}/address/${address}`;

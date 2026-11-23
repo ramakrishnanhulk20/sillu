@@ -1,12 +1,13 @@
 import { createPublicClient, fallback, http, parseAbi, type Hex, type PublicClient } from "viem";
+import { RPC_URLS, XLAYER_CHAIN_ID } from "./site.ts";
 
-export const XLAYER_CHAIN_ID = 196;
+export { XLAYER_CHAIN_ID };
 export const SILLU_CIRCUITS = "0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4" as const;
 export const LESSON_BOOK = "0xDd0e0ae4aE5103D9aad41fc2a483FcC0eA98A668" as const;
 export const GRADER = "0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D" as const;
 export const FAB = "0x223A525F6C129A56049e91f1469E41474a0E9528" as const;
-const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
-const RPC_URLS = ["https://xlayerrpc.okx.com", "https://rpc.xlayer.tech"] as const;
+export const CREDENTIAL = "0x7488BcbFc997737129df58F6A929423df51EE454" as const;
+export const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
 
 export const courseAbi = parseAbi([
   "struct Lesson { uint32 nIn; uint32 nOut; bool stateful; uint32 runs; uint32 tests; uint32 fixedTests; uint32 beats; uint32 maxParts; uint32 maxGates; uint32 maxStateBits; uint32 maxReuses; uint32 maxNetlistBytes; uint32 gasPerBeat; bool retired; }",
