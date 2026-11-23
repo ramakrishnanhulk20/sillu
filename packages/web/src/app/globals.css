@@ -1160,3 +1160,302 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
     grid-column: 2;
   }
 }
+
+/* The lesson screen: the brief and the tests on the left, the editor on the right. It uses the
+   same switches, lamps, gates and wires as the story's figures. */
+.lesson {
+  min-height: 100svh;
+  background: var(--color-ink);
+}
+
+.lesson-wait {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--color-text-3);
+  text-align: center;
+}
+
+.lesson-bar {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 64px;
+  padding: 0 4vw;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.lesson-place {
+  color: var(--color-text-3);
+  letter-spacing: 0.12em;
+}
+
+.lesson-bar-end {
+  margin-left: auto;
+}
+
+.lesson-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) 1fr;
+  gap: 40px;
+  padding: 40px 4vw 80px;
+}
+
+.lesson-title {
+  font-size: clamp(2.25rem, 4.6vw, 4rem);
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  color: var(--color-text);
+}
+
+.lesson-text {
+  margin-top: 18px;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+.lesson-text[data-l="zh"] {
+  line-height: 1.8;
+}
+
+.lesson-heading {
+  margin-top: 36px;
+  color: var(--color-text-3);
+  letter-spacing: 0.12em;
+}
+
+.lesson-note {
+  margin-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+
+.lesson-score {
+  margin-top: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-text-3);
+}
+
+.lesson-score.is-right .figure-number {
+  color: var(--color-copper-hi);
+}
+
+.tests {
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tests th {
+  padding: 0 14px 8px 0;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+}
+
+.tests td {
+  padding: 7px 14px 7px 0;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text-2);
+}
+
+.tests .tests-gap {
+  padding-left: 18px;
+}
+
+.tests tbody tr[role="button"] {
+  cursor: pointer;
+}
+
+.tests tbody tr[role="button"]:hover td {
+  color: var(--color-text);
+}
+
+.tests tr.is-right td:last-child {
+  color: var(--color-copper-hi);
+}
+
+.tests tr.is-wrong td:last-child {
+  color: var(--color-text);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-text-3);
+}
+
+.lesson-work {
+  min-width: 0;
+}
+
+.lesson-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.lesson-canvas {
+  margin-top: 16px;
+  padding: 24px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-ink-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3e transparent;
+}
+
+.ed {
+  margin: 0 auto;
+}
+
+.ed-part {
+  cursor: pointer;
+  outline: none;
+}
+
+.ed-part.schem-block rect,
+.ed-part.schem-latch > rect:first-child {
+  fill: var(--color-ink-3);
+}
+
+.ed-part:hover path,
+.ed-part:hover > rect:first-child,
+.ed-part:focus-visible path,
+.ed-part:focus-visible > rect:first-child {
+  stroke: var(--color-text);
+}
+
+.ed-part.is-picked path,
+.ed-part.is-picked circle,
+.ed-part.is-picked > rect:first-child {
+  stroke: var(--color-text);
+  stroke-dasharray: 4 3;
+}
+
+.ed-port {
+  fill: var(--color-ink);
+  stroke: #8a8a8a;
+  stroke-width: 1.6;
+  cursor: pointer;
+  outline: none;
+  transition:
+    fill 150ms ease-out,
+    stroke 150ms ease-out;
+}
+
+.ed-port:hover,
+.ed-port:focus-visible {
+  stroke: var(--color-text);
+  fill: #2a2a2d;
+}
+
+.ed-port.is-open {
+  stroke: var(--color-copper);
+}
+
+.ed-port.is-armed {
+  fill: var(--color-copper-hi);
+  stroke: var(--color-copper-hi);
+}
+
+.lesson-hint {
+  margin-top: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-text-2);
+}
+
+.lesson-problems {
+  margin-top: 8px;
+  display: grid;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-text-3);
+}
+
+.lesson-result {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px 40px;
+}
+
+.lesson-facts {
+  display: flex;
+  gap: 36px;
+}
+
+.lesson-facts dt {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+}
+
+.lesson-facts dd {
+  margin-top: 8px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.lesson-facts .is-over dd {
+  text-decoration: underline;
+  text-decoration-color: var(--color-copper);
+  text-underline-offset: 4px;
+}
+
+.lesson-send {
+  max-width: 44ch;
+}
+
+.button:disabled {
+  background: #2a2a2d;
+  color: var(--color-text-3);
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+}
+
+@media (max-width: 860px) {
+  .lesson-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 28px 20px 64px;
+  }
+
+  .lesson-bar {
+    padding: 0 20px;
+    gap: 16px;
+  }
+
+  .lesson-canvas {
+    padding: 16px 12px;
+  }
+
+  .lesson-facts {
+    gap: 24px;
+  }
+}
