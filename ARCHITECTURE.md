@@ -9,7 +9,10 @@ Sillu processor on 13 November. On 16 November the `LessonBook`, `Credential`, `
 live, the 16 lessons were added, a reference chip for every lesson was taped out through the Fab and
 passed the real Grader on chain, and every lesson went on sale at 0.004 OKB a chip. The relay server
 for the free lessons is deployed and closed; the free lessons open with the website. Since 18 November
-the operator of the LessonBook and the Fab is the payout wallet.
+the operator of the LessonBook and the Fab is the payout wallet. On 23 November the last five lessons
+were replaced: a chip with no memory had been shown to pass the memory-bit lesson by replaying its one
+stored run, so lessons 12 to 16 were retired and added again as lessons 17 to 21, the first three with
+runs picked by a block hash. Section 9 has the detail.
 
 ## 0. Live on X Layer mainnet (chain id 196)
 
@@ -24,10 +27,15 @@ the operator of the LessonBook and the Fab is the payout wallet.
 | Credential | `0x7488BcbFc997737129df58F6A929423df51EE454` |
 | Grader | `0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D` |
 | Fab | `0x223A525F6C129A56049e91f1469E41474a0E9528` |
-| Reference chips | circuits 4 to 19 on the Sillu processor, one per lesson; 19 is the Sillu-4 computer |
+| Reference chips | circuits 4 to 19 on the Sillu processor, one for each of the first 16 lessons; 19 is the Sillu-4 computer |
+| CourseRevision (ran once, on 23 November; holds no power now) | `0x41a05Ee7Dca342e1c040BFc280D94D4Cd077325b` |
 
-`SilluTreasury` and `EvalProbe` are source-verified on Sourcify (exact match). They are not yet
-verified on the OKX explorer itself. Every transaction of the first run is listed in
+The course is 16 lessons. In the LessonBook they are lessons 1 to 11 and 17 to 21; lessons 12 to 16
+there are retired and take no new chip. Chips that passed a retired lesson keep their result and
+their credential.
+
+All seven contracts are source-verified on Sourcify (exact match). The OKX explorer shows no source
+tab for them. Every transaction of the deploys, the seeding and the revision is listed in
 [packages/contracts/deployments/xlayer-mainnet.json](packages/contracts/deployments/xlayer-mainnet.json).
 
 Check it yourself with no wallet and no keys: ask the Sillu processor to run chip 1.
@@ -38,7 +46,8 @@ cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "eval(uint256,bytes)(bytes)
 
 It answers `0x01`: NOT 0 is 1.
 
-Ask the Grader who passed lesson 16 with chip 19, then give the Sillu-4 computer one instruction,
+Ask the Grader who made chip 19, the Sillu-4 computer that passed the last lesson as first added
+(lesson 16, now lesson 21 with the same tests), then give that computer one instruction,
 `LDI 1` (opcode 1, operand 1, packed as 0x09), from a cleared machine:
 
 ```bash
@@ -94,6 +103,13 @@ None of the five is upgradeable. Their addresses are fixed into each other at de
 constructor checks that the Credential names it, the Fab's checks that the Grader names it, and a
 deployment where they do not cannot exist. A change of rules means new contracts beside the old
 ones, whose records stay valid.
+
+A change of lessons means new lessons beside the old ones. The revision of 23 November was made by
+`CourseRevision`, a contract that can do one thing once: after the operator offered it the LessonBook
+and the Fab, anyone could send it the five lessons it had committed to by hash at deploy, and in that
+one transaction it took both contracts, added the lessons, priced them, retired the old five, raised
+the Fab's BEM ceiling, offered both contracts back to the operator and read every change back. It has
+no other function that writes and holds no money. The operator accepted both back the same day.
 
 The relay server exists only for the free lessons. It checks who is asking, then submits the
 learner's signed design and pays the gas. It holds no power over results: it cannot name a chip's
@@ -344,7 +360,7 @@ function tokenURI(uint256 tokenId) external view returns (string memory) // JSON
 | Screen | Reads | Writes |
 |---|---|---|
 | Landing | `Grader` events for chips passed and distinct makers, minus the team's own wallets; `recordOf` per lesson | none |
-| Lesson | `LessonBook.lesson`, `expected` (to simulate the same tests in the browser), `Fab.priceOf`, `isFree`, `freeTriesLeft`, `freeTriesUsed` (the nonce to sign) | free: an EIP-712 `Design` signature, sent to the relay. Paid: `Fab.tapeOut` with the price in OKB |
+| Lesson | The course in order: `LessonBook.lessonCount`, then `lesson(id).retired`, `nameOf` and `requiredLessons` for each id, never a fixed list of ids. For one lesson: `LessonBook.lesson`, `expected` (to simulate the same tests in the browser), `Fab.priceOf`, `isFree`, `freeTriesLeft`, `freeTriesUsed` (the nonce to sign) | free: an EIP-712 `Design` signature, sent to the relay. Paid: `Fab.tapeOut` with the price in OKB |
 | Result | `Grader.statusOf`; for a sampled lesson the app calls `grade` with a gas limit it chooses, up to `gasToFinish`, and again if it stopped early | `Grader.grade` (anyone) |
 | My chips | `Grader.passesOf`, `circuits.netlist`, `circuits.circuitInfo` | none |
 | Verify (no wallet) | `Grader.passesOf(address)`, `sameDesignAs`, then `circuits.eval` or `step` to run the chip live, from two independent RPC endpoints | none |
@@ -395,31 +411,34 @@ function that enforces it and the test that shows it.
 
 ## 9. The course, measured
 
-From `test/Course.fork.t.sol` on a fork of X Layer, 15 Nov 2026, with the reference chips going
-through the real Fab and Grader. Gas is counted inside the call; a real transaction adds its base
-cost and calldata.
+Lessons 1 to 11 from `test/Course.fork.t.sol` on a fork of X Layer, 15 Nov 2026; lessons 12 to 16
+from `test/CourseRevisionRehearsal.fork.t.sol`, 23 Nov 2026, the dearest of eight block hashes. The
+reference chips go through the real Fab and Grader. Gas is counted inside the call; a real
+transaction adds its base cost and calldata. The first column is the lesson's place in the course,
+the second its id in the LessonBook. The text of this section names a lesson by its place in the
+course.
 
-| # | Lesson | Pins in/out | Tests | Limits: parts / gates / memory bits / reuses | Tape-out gas | Grading gas |
-|---|---|---|---|---|---|---|
-| 1 | NOT gate | 1 / 1 | all 2 inputs | 8 / 8 / 0 / 0 | 1,000,062 | in the tape-out |
-| 2 | AND gate | 2 / 1 | all 4 | 8 / 8 / 0 / 0 | 860,269 | in the tape-out |
-| 3 | OR gate | 2 / 1 | all 4 | 8 / 8 / 0 / 0 | 873,321 | in the tape-out |
-| 4 | XOR gate | 2 / 1 | all 4 | 12 / 12 / 0 / 0 | 885,593 | in the tape-out |
-| 5 | Multiplexer | 3 / 1 | all 8 | 12 / 12 / 0 / 0 | 976,320 | in the tape-out |
-| 6 | Half adder | 2 / 2 | all 4 | 16 / 16 / 0 / 0 | 900,314 | in the tape-out |
-| 7 | Full adder | 3 / 2 | all 8 | 24 / 24 / 0 / 0 | 1,088,312 | in the tape-out |
-| 8 | 4-bit adder | 9 / 5 | 24 of 512: 8 chosen, 16 by block hash | 96 / 96 / 0 / 8 | 709,093 | 6,274,746 |
-| 9 | Incrementer | 4 / 4 | all 16 | 32 / 32 / 0 / 0 | 1,622,518 | in the tape-out |
-| 10 | Zero detector | 4 / 1 | all 16 | 24 / 24 / 0 / 0 | 1,399,472 | in the tape-out |
-| 11 | Instruction decoder | 3 / 6 | all 8 | 48 / 48 / 0 / 0 | 1,402,109 | in the tape-out |
-| 12 | Memory bit | 2 / 1 | one run of 12 beats | 16 / 16 / 4 / 0 | 1,218,806 | in the tape-out |
-| 13 | 4-bit register | 5 / 4 | one run of 16 beats | 32 / 64 / 8 / 8 | 4,130,509 | in the tape-out |
-| 14 | 4-bit counter | 1 / 4 | one run of 20 beats | 48 / 64 / 8 / 4 | 3,242,883 | in the tape-out |
-| 15 | ALU | 12 / 5 | 24 of 2,048: 8 chosen, 16 by block hash | 128 / 192 / 0 / 12 | 794,682 | 10,335,300 |
-| 16 | Sillu-4 computer | 7 / 9 | 3 programs of 16 instructions: 2 chosen, 1 of 30 by block hash | 96 / 352 / 18 / 20 | 872,350 | 35,293,302 |
+| # | Id | Lesson | Pins in/out | Tests | Limits: parts / gates / memory bits / reuses | Tape-out gas | Grading gas |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 | NOT gate | 1 / 1 | all 2 inputs | 8 / 8 / 0 / 0 | 1,000,062 | in the tape-out |
+| 2 | 2 | AND gate | 2 / 1 | all 4 | 8 / 8 / 0 / 0 | 860,269 | in the tape-out |
+| 3 | 3 | OR gate | 2 / 1 | all 4 | 8 / 8 / 0 / 0 | 873,321 | in the tape-out |
+| 4 | 4 | XOR gate | 2 / 1 | all 4 | 12 / 12 / 0 / 0 | 885,593 | in the tape-out |
+| 5 | 5 | Multiplexer | 3 / 1 | all 8 | 12 / 12 / 0 / 0 | 976,320 | in the tape-out |
+| 6 | 6 | Half adder | 2 / 2 | all 4 | 16 / 16 / 0 / 0 | 900,314 | in the tape-out |
+| 7 | 7 | Full adder | 3 / 2 | all 8 | 24 / 24 / 0 / 0 | 1,088,312 | in the tape-out |
+| 8 | 8 | 4-bit adder | 9 / 5 | 24 of 512: 8 chosen, 16 by block hash | 96 / 96 / 0 / 8 | 709,093 | 6,274,746 |
+| 9 | 9 | Incrementer | 4 / 4 | all 16 | 32 / 32 / 0 / 0 | 1,622,518 | in the tape-out |
+| 10 | 10 | Zero detector | 4 / 1 | all 16 | 24 / 24 / 0 / 0 | 1,399,472 | in the tape-out |
+| 11 | 11 | Instruction decoder | 3 / 6 | all 8 | 48 / 48 / 0 / 0 | 1,402,109 | in the tape-out |
+| 12 | 17 | Memory bit | 2 / 1 | 3 runs of 12 beats: 1 chosen, 2 of 31 by block hash | 16 / 16 / 4 / 0 | 635,500 | 1,455,455 |
+| 13 | 18 | 4-bit register | 5 / 4 | 3 runs of 16 beats: 1 chosen, 2 of 31 by block hash | 32 / 64 / 8 / 8 | 553,934 | 10,441,209 |
+| 14 | 19 | 4-bit counter | 1 / 4 | 4 runs of 20 beats: 2 chosen, 2 of 30 by block hash | 48 / 64 / 8 / 4 | 700,637 | 9,645,562 |
+| 15 | 20 | ALU | 12 / 5 | 24 of 2,048: 8 chosen, 16 by block hash | 128 / 192 / 0 / 12 | 796,725 | 10,338,922 |
+| 16 | 21 | Sillu-4 computer | 7 / 9 | 3 programs of 16 instructions: 2 chosen, 1 of 30 by block hash | 96 / 352 / 18 / 20 | 874,408 | 35,245,516 |
 
-The whole course is about 74M gas, 0.0015 OKB at X Layer's 0.02 gwei. Each lesson requires the one
-before it.
+The whole course is about 89M gas, 0.0018 OKB at X Layer's 0.02 gwei. Each lesson requires the one
+before it: lesson 17 requires 11, and 18 to 21 each require the id before.
 
 What the sampled lessons catch. In lessons 8 and 15 a chip that is right on the eight chosen cases
 and wrong on a share p of the other inputs passes with chance (1 - p)^16: 18 percent at p = 0.10,
@@ -432,20 +451,40 @@ programs right and gets a share p of the 30 random ones wrong passes with chance
 at p = 0.10, 97 percent when only one of the 30 is wrong. Lesson 16 is a strong check of every
 instruction and a weak check of rare combinations, and the course says so.
 
+The lessons with memory, 12 to 14. A chip with memory answers a run of beats, and a run that is
+stored on chain is public. As first added, each of these lessons stored one run, and a chip with no
+memory at all passed the memory bit by playing that run's answers back from a 4-bit shift register.
+Each now stores 32 runs from a cleared chip whose expected answers all differ, so a chip that ignores
+its inputs matches at most one of them. The hand-made runs are always checked: one for the memory bit
+and the register, two for the counter, whose first counts past fifteen and around and whose second
+resets from fourteen and from one. Two more runs are picked by the hash of the block after the chip
+is made. The drawn runs come from a seed phrase in `script/course/Course.sol`, so anyone can rebuild
+them; the counter's reset pin is high one beat in eight, so its drawn runs count into the high bits
+before they reset. A chip right on the always-checked runs and on k of the n drawn runs passes with
+chance (k / n)^2: never at k = 0, about 27 percent at half, about 94 percent at all but one.
+`test/WrongChips.fork.t.sol` runs 36 deliberately wrong memory bits, registers and counters, each
+with one named behaviour broken, against the stored runs: every one fails an always-checked run. The
+first version of the counter's runs did not pass that check (a counter whose top bit ignored reset
+answered all of them) and was corrected before it went on chain. What this does not catch: a wrong
+chip outside that list that happens to be right on the always-checked runs and on most drawn ones.
+
 The gas a chip is given per beat is 4,000 per gate allowed, plus 90,000 per reused chip allowed,
 plus 2,200 per memory bit allowed for each reused chip allowed, plus 100,000. For a lesson graded
 inside its tape-out it is held to that lesson's share of 15M. Memory carries its own term because
 TapeOut copies a chip's memory bit by bit at every level of reuse on each beat. `test/Allowance.fork.t.sol`
 builds the dearest chips each lesson's limits allow (long chains of gates, the deepest nesting, the
 widest reuse, reused chips with the widest pins in the course, all memory at the bottom of the
-deepest nesting) and runs each cold: every lesson's allowance is at least 1.5 times the dearest,
-from 1.50 for the 4-bit register to 3.75 for the smallest lessons. A run that still outruns its
+deepest nesting) and runs each cold: every live lesson's allowance is at least 1.5 times the dearest,
+from 1.68 for the ALU and 1.70 for the 4-bit adder to 3.75 for the smallest lessons. The lessons
+with memory are no longer graded inside the tape-out, so they get the full formula: 2.86 for the
+memory bit, 1.95 for the register, 1.98 for the counter (`test/RevisedAllowance.fork.t.sol`). A run that still outruns its
 allowance fails, and a grading call that cannot hand the full allowance over stops without writing
 a result.
 
 `gasToFinish` counts every beat at its full allowance, so it is a loose upper bound: about 205M for
-lesson 16 from the start, against 35M actually used. The app grades lesson 16 with a gas limit of
-its own choosing, 60M is plenty, and calls again if the grading pauses.
+the Sillu-4 computer from the start, against 35M actually used, and about 70M for the counter against
+10M. The app grades the computer with a gas limit of its own choosing, 60M is plenty, and the others
+with 20M, and calls again if the grading pauses.
 
 Other measured numbers:
 
@@ -454,6 +493,7 @@ Other measured numbers:
 | Create the treasury, then the processor | 1,247,379 + 888,896 |
 | Deploy LessonBook, Credential, Grader and Fab | 9,868,980 |
 | Add the 16 lessons (9,460 bytes of test tables) and set their prices | 10,729,200 |
+| The course revision: deploy `CourseRevision`, then its one run (five lessons, 13,988 bytes of calldata) | 1,892,403 + 8,908,159 |
 | Buy the parts for one chip | about 191,000 per purchase |
 | Run a one-gate chip from a contract | 30,123 first in a transaction, 11,819 after |
 | Run the 4-bit adder (4 reused full adders) | 264,664 first |
