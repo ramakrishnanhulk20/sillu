@@ -1,2 +1,4 @@
 next-env.d.ts
 .next-verify/
+.next-fork/
+.fork-logs/
