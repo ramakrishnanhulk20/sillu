@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { formatEther, hexToBytes } from "viem";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { T } from "@/components/T";
+import { TapeOut } from "@/components/lesson/TapeOut";
 import { nextStep, type Armed, type Spot } from "@/lib/coach.ts";
 import { loadCourse, loadRows, SILLU_CIRCUITS, type CourseLesson } from "@/lib/course.ts";
 import { compile, type Design, type Source } from "@/lib/design.ts";
@@ -258,6 +259,7 @@ export function LessonScreen() {
   const passed = compiled.ok ? (tests?.filter((t) => t.right).length ?? 0) : 0;
   const total = tests?.length ?? 0;
   const overParts = parts > lesson.maxParts;
+  const overBytes = compiled.ok && compiled.bytes > lesson.maxNetlistBytes;
   const allRight = compiled.ok && total > 0 && passed === total;
   const wide = lesson.nIn > WIDE_INPUTS;
   const shown = tests === null ? [] : total <= ROWS_SHOWN ? tests : tests.filter((t) => !t.right).slice(0, 8);
@@ -680,29 +682,26 @@ export function LessonScreen() {
                 <dd>{lesson.free ? <T en="free" zh="免费" /> : `${formatEther(lesson.priceWei)} OKB`}</dd>
               </div>
             </dl>
-            <div className="lesson-send">
-              <button type="button" className="button button-large" disabled>
-                <T en="Tape it out" zh="流片上链" />
-              </button>
+            <TapeOut
+              lesson={lesson}
+              course={course}
+              netlist={compiled.ok && allRight && !overParts && !overBytes ? compiled.netlist : null}
+              blocked={
+                allRight && overBytes
+                  ? { en: `Every row is right, but the netlist is ${compiled.ok ? compiled.bytes : 0} bytes and this lesson takes at most ${lesson.maxNetlistBytes}.`, zh: `每一行都答对了，但网表有 ${compiled.ok ? compiled.bytes : 0} 字节，而这节课最多接受 ${lesson.maxNetlistBytes} 字节。` }
+                  : allRight
+                    ? { en: "Every row is right, but the chip uses more parts than this lesson allows.", zh: "每一行都答对了，但芯片用的零件比这节课允许的多。" }
+                    : { en: "When your chip passes every test here, you can tape it out and the chain checks it again.", zh: "当你的芯片在这里通过全部测试后，就可以流片上链，由链再检查一次。" }
+              }
+            />
+            {compiled.ok && compiled.added > 0 ? (
               <T
                 as="p"
                 className="lesson-note"
-                en={
-                  allRight && !overParts
-                    ? "Your chip passes every test here. Taping out from this page comes next."
-                    : "When your chip passes every test here, you can tape it out and the chain checks it again."
-                }
-                zh={allRight && !overParts ? "你的芯片在这里通过了全部测试。下一步是从这个页面流片上链。" : "当你的芯片在这里通过全部测试后，就可以流片上链，由链再检查一次。"}
+                en={`${compiled.added} of the parts were added for you: a chip's outputs must be its last signals, and two gates in a row carry a signal there.`}
+                zh={`其中 ${compiled.added} 个零件是替你加上的：芯片的输出必须是它最后的几个信号，所以用两个连续的门把信号带到那里。`}
               />
-              {compiled.ok && compiled.added > 0 ? (
-                <T
-                  as="p"
-                  className="lesson-note"
-                  en={`${compiled.added} of the parts were added for you: a chip's outputs must be its last signals, and two gates in a row carry a signal there.`}
-                  zh={`其中 ${compiled.added} 个零件是替你加上的：芯片的输出必须是它最后的几个信号，所以用两个连续的门把信号带到那里。`}
-                />
-              ) : null}
-            </div>
+            ) : null}
           </div>
         </section>
       </div>

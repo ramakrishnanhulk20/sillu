@@ -1576,6 +1576,178 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   max-width: 44ch;
 }
 
+.tape {
+  max-width: 52ch;
+}
+
+.tape-who {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  color: var(--color-text-3);
+}
+
+.tape-who button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.tape-who a {
+  text-transform: none;
+  color: var(--color-text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--color-copper-lo);
+  text-underline-offset: 3px;
+}
+
+.tape-who a:hover {
+  color: var(--color-text);
+}
+
+.tape-card {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-ink-2);
+}
+
+.tape-card .lesson-note:first-child {
+  margin-top: 0;
+}
+
+.tape-card.is-passed {
+  border-color: var(--color-copper-hi);
+  background: rgba(242, 179, 107, 0.08);
+}
+
+.tape-card.is-problem,
+.tape-card.is-failed {
+  border-color: var(--color-copper-lo);
+  border-left: 3px solid var(--color-copper);
+}
+
+.tape-card.is-problem .lesson-note {
+  color: var(--color-text);
+  font-size: 0.8125rem;
+}
+
+.tape-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-text);
+}
+
+.tape-title[data-l="zh"] {
+  line-height: 1.5;
+}
+
+.tape-credential {
+  flex: none;
+  width: 104px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--color-copper-lo);
+}
+
+.tape-spin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  border: 2px solid var(--color-copper-lo);
+  border-top-color: var(--color-copper-hi);
+  border-radius: 50%;
+  animation: tape-spin 900ms linear infinite;
+}
+
+.tape-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 20px;
+  margin-top: 12px;
+}
+
+.tape-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--color-text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--color-copper-lo);
+  text-underline-offset: 3px;
+}
+
+.tape-links .tape-link {
+  margin-top: 0;
+}
+
+.tape-link:hover {
+  color: var(--color-text);
+}
+
+.tape-next {
+  display: inline-block;
+  margin-top: 12px;
+  font-weight: 600;
+  color: var(--color-copper-hi);
+}
+
+.tape-links .tape-next {
+  margin-top: 0;
+}
+
+.tape-next:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.tape-address {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-ink-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.tape-address:hover {
+  border-color: var(--color-copper-lo);
+}
+
+.tape-address .label {
+  flex: none;
+  color: var(--color-copper-hi);
+}
+
+@keyframes tape-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tape-spin {
+    animation-duration: 2400ms;
+  }
+}
+
 .button:disabled {
   background: #2a2a2d;
   color: var(--color-text-3);
