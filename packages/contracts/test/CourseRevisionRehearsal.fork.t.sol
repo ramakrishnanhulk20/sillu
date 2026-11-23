@@ -17,6 +17,8 @@ import {CourseOrder} from "./CourseOrder.sol";
 /// Every test reads the course as it stands afterwards. Once the revision is live on chain, setUp
 /// rehearses nothing and the same tests read the live course.
 contract CourseRevisionRehearsalForkTest is AttackFixture {
+    using Netlist for Netlist.Chip;
+
     struct Gas {
         uint256 deploy;
         uint256 offers;
@@ -102,18 +104,115 @@ contract CourseRevisionRehearsalForkTest is AttackFixture {
         }
         assertEq(fab.maxBemPerChip(), 2_100_000, "BEM ceiling");
 
-        // The new memory bit, register and counter: sampled like Sillu-4, run 0 the live hand-made run.
+        // The new memory bit, register and counter: sampled like Sillu-4, run 0 the live hand-made run,
+        // and two runs picked by block hash on top of the ones always checked.
         for (uint256 i = 0; i < 3; ++i) {
             LessonBook.Lesson memory l = book.lesson(ids[i]);
+            uint256 always = Course.fixedRuns(Course.MEMORY_BIT + i);
             assertTrue(l.stateful, "stateful");
             assertEq(l.runs, 32, "32 runs");
-            assertEq(l.tests, 3, "3 checked");
-            assertEq(l.fixedTests, 1, "1 always");
+            assertEq(l.fixedTests, always, "runs always checked");
+            assertEq(l.tests, always + 2, "two more picked by block hash");
             bytes memory handMade = book.rowsOf(Course.MEMORY_BIT + i);
             bytes memory rows = book.rowsOf(ids[i]);
             for (uint256 b = 0; b < handMade.length; ++b) {
                 assertEq(rows[b], handMade[b], "run 0 is the hand-made run");
             }
+        }
+        assertEq(book.lesson(ids[0]).fixedTests, 1, "the memory bit always checks one run");
+        assertEq(book.lesson(ids[1]).fixedTests, 1, "the register always checks one run");
+        assertEq(book.lesson(ids[2]).fixedTests, 2, "the counter always checks two runs");
+
+        // The three tables, hashed. A second generator, written apart from Course.sol and not in
+        // Solidity, gives the same three from the same seed phrase.
+        assertEq(
+            keccak256(book.rowsOf(ids[0])),
+            0xd97c4123fb2635f334521a75a807e383bd1bdad7e32afa5607caba4bbd271bc8,
+            "memory bit table"
+        );
+        assertEq(
+            keccak256(book.rowsOf(ids[1])),
+            0x58bf535a2c1b7139a44801573603d5dee974ab02419010d933907741d80a5c7e,
+            "register table"
+        );
+        assertEq(
+            keccak256(book.rowsOf(ids[2])),
+            0xbb6c8c7b1bfb67f9ffc503666af76278c8a5a686e5b6eae37acff352b0aad75d,
+            "counter table"
+        );
+    }
+
+    /// The counter's stored runs, read from the LessonBook. Run 0 counts from fifteen around to
+    /// zero. Run 1 resets from fourteen and from one. At least ten of the 30 drawn runs reset from
+    /// eight or more, which a fair coin on the reset pin never reached.
+    function test_Counter_StoredRunsWrapAndResetFromHighCounts() public view {
+        LessonBook.Lesson memory l = book.lesson(ids[2]);
+        bytes memory rows = book.rowsOf(ids[2]);
+
+        bool wrapped;
+        for (uint256 beat = 1; beat < l.beats; ++beat) {
+            bool fromFifteen = uint8(rows[2 * beat - 1]) == 15;
+            if (fromFifteen && uint8(rows[2 * beat]) == 0 && uint8(rows[2 * beat + 1]) == 0) wrapped = true;
+        }
+        assertTrue(wrapped, "run 0 counts from fifteen around to zero");
+
+        bool fromFourteen;
+        bool fromOne;
+        uint256 drawnFromHigh;
+        for (uint256 run = 1; run < l.runs; ++run) {
+            bool fromHigh;
+            for (uint256 beat = 1; beat < l.beats; ++beat) {
+                uint256 row = 2 * (run * l.beats + beat);
+                if (uint8(rows[row]) != 1) continue;
+                uint8 held = uint8(rows[row - 1]);
+                assertEq(uint8(rows[row + 1]), 0, "a reset answers zero");
+                if (run == 1 && held == 14) fromFourteen = true;
+                if (run == 1 && held == 1) fromOne = true;
+                if (run > 1 && held >= 8) fromHigh = true;
+            }
+            if (fromHigh) ++drawnFromHigh;
+        }
+        assertTrue(fromFourteen && fromOne, "run 1 resets from fourteen and from one");
+        assertGe(drawnFromHigh, 10, "drawn runs that reset from eight or more");
+        console.log("counter: drawn runs that reset from eight or more:", drawnFromHigh);
+    }
+
+    /// A counter whose top bit keeps counting through a reset. It is right on run 0, which resets
+    /// only from one and from zero, and on most runs a fair coin would draw, so one hand-made run
+    /// passed it. Run 1 is always checked and it is wrong there: it fails under every block hash.
+    function test_Counter_AResetThatMissesTheTopBitNeverPasses() public {
+        uint256[17] memory chips = _passCourse(learner, Course.REGISTER4);
+        Netlist.Chip memory broken = _counterWhoseTopBitIgnoresReset(address(circuits), chips[Course.INCREMENTER]);
+        for (uint256 s = 0; s < 16; ++s) {
+            uint256 id = _pay(learner, ids[2], broken);
+            _reachSeed(id, keccak256(abi.encode("broken counter", s)));
+            assertEq(uint8(grader.grade(id)), uint8(Grader.Status.Failed), "a counter that misses a reset bit passed");
+            assertEq(grader.chip(id).testsDone, 2, "right on run 0, wrong on run 1");
+        }
+        assertEq(grader.passOf(learner, ids[2]), 0, "no pass recorded");
+    }
+
+    /// The reference counter with one change: bit 3 takes the incrementer's output whether or not
+    /// reset is held. Same parts and gates as the reference.
+    function _counterWhoseTopBitIgnoresReset(address cpu, uint256 incrementerId)
+        internal
+        pure
+        returns (Netlist.Chip memory c)
+    {
+        c = Netlist.start(1);
+        uint24[] memory q = new uint24[](4);
+        uint256[4] memory pos;
+        for (uint256 i = 0; i < 4; ++i) {
+            (q[i], pos[i]) = c.latch();
+        }
+        uint24 plusOne = c.ref(cpu, incrementerId, q, 4);
+        uint24 run = c.inv(c.pin(0));
+        uint24[4] memory low;
+        for (uint256 i = 0; i < 4; ++i) {
+            low[i] = i == 3 ? c.inv(plusOne + 3) : c.nand(plusOne + uint24(i), run);
+        }
+        for (uint256 i = 0; i < 4; ++i) {
+            c.drive(pos[i], c.inv(low[i]));
         }
     }
 

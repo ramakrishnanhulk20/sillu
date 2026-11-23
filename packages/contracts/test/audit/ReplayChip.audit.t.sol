@@ -4,9 +4,10 @@
 // 64 block hashes and fails every time: it gives the answer of the always-checked hand-made run and of no drawn run. The file also
 // reads every stored run of the new memory bit, register and counter back from the LessonBook and checks that no two expect the same
 // answer, which stops every chip that ignores its inputs, not only this one.
-// Not covered here: chips that read their inputs in part (one right on the hand-made run and on k of the 31 drawn runs passes with
-// chance (k / 31)^2, as script/course/Course.sol states), replay chips built for the register and the counter (the distinct answers
-// rule out every input-ignoring chip for those too), and a sequencer that chooses block hashes.
+// Not covered here: chips that read their inputs in part (one right on the always-checked runs and on k of the n drawn runs passes
+// with chance (k / n)^2, as script/course/Course.sol states; test/CourseRevisionRehearsal.fork.t.sol tries one such counter), replay
+// chips built for the register and the counter (the distinct answers rule out every input-ignoring chip for those too), and a
+// sequencer that chooses block hashes.
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
@@ -72,15 +73,15 @@ contract ReplayChipAuditTest is AttackFixture {
     }
 
     /// Every chip that ignores its inputs gives one fixed answer from its zero start. Each new
-    /// stateful lesson checks run 0 always and two of runs 1 to 31, and no two of its 32 stored runs
-    /// expect the same answer, so such a chip matches at most one run and never passes.
+    /// stateful lesson checks run 0 always and two drawn runs picked by block hash, and no two of its
+    /// 32 stored runs expect the same answer, so such a chip matches at most one run and never passes.
     function test_F1_NoTwoStoredRunsOfTheNewStatefulLessonsExpectTheSameAnswer() public view {
         for (uint256 i = 0; i < 3; ++i) {
             LessonBook.Lesson memory l = book.lesson(ids[i]);
             assertTrue(l.stateful, "stateful");
             assertEq(l.runs, 32, "32 stored runs");
-            assertEq(l.tests, 3, "3 runs checked");
-            assertEq(l.fixedTests, 1, "run 0 always");
+            assertGe(l.fixedTests, 1, "run 0 always");
+            assertEq(l.tests, l.fixedTests + 2, "two more runs picked by block hash");
 
             bytes32[] memory answers = _answers(l, book.rowsOf(ids[i]));
             for (uint256 a = 0; a < answers.length; ++a) {
