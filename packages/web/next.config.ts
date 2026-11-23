@@ -8,6 +8,11 @@ const config: NextConfig = {
   images: { unoptimized: true },
   reactStrictMode: true,
   devIndicators: false,
+  // The sign-in package can also do Solana and card payments, through add-ons this site does not
+  // use and does not install whole. Their names resolve to an empty module instead.
+  turbopack: {
+    resolveAlias: Object.fromEntries(["@solana-program/system", "@solana-program/token", "@solana-program/memo", "@stripe/stripe-js"].map((name) => [name, "./src/lib/unused.cjs"])),
+  },
   // A check build goes to its own folder so it never touches the dev server's files. Unset, the
   // export lands in out/.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
