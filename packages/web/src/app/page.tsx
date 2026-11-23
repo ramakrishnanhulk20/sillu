@@ -2,6 +2,7 @@ import { Grain } from "@/components/Grain";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { Hero } from "@/components/hero/Hero";
 import { Intro } from "@/components/home/Intro";
+import { Story } from "@/components/story/Story";
 
 export default function Home() {
   return (
@@ -11,6 +12,7 @@ export default function Home() {
       <main>
         <Hero />
         <Intro />
+        <Story />
       </main>
     </>
   );
