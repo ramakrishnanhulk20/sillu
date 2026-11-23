@@ -1,6 +1,6 @@
 # Sillu threat model
 
-Revision 6, 18 November 2026. Revision 1 was written on 2 November, before any contract code, from a
+Revision 7, 23 November 2026. Revision 1 was written on 2 November, before any contract code, from a
 plain description of what the system does with security left out on purpose. Method: the threat
 model pass from the Monad Foundation's article on writing secure code with LLMs. Revision 2 followed
 a change in TapeOut itself and four design decisions. Revision 3 followed the contract code and added
@@ -8,13 +8,35 @@ section D, which says where each contract invariant is upheld and which test sho
 followed the first independent review of the code and of this document, before any of the four
 course contracts was deployed. Revision 5 follows a security self-audit that attacked the live
 contracts and the relay on forks of X Layer. Revision 6 follows a line-by-line review of the relay
-and an independent audit of the contracts and the relay.
+and an independent audit of the contracts and the relay. Revision 7 follows the change to the course
+that audit led to.
 
 Section C is the definition of done. Every change to a contract or the server names the invariant
 ids it touches and the file and function that upholds each one. Ids are never reused: a removed
 invariant keeps its number and says why it went.
 
 The system this describes is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
+## What changed since revision 6
+
+The audit of 18 November found one way to get a credential without the work. Each lesson with memory
+stored one run, a stored run is public, and a chip with no memory passed the memory-bit lesson by
+playing that run's answers back. It found nothing else that gave a pass, a credential or money. A
+lesson cannot be edited (G13), so on 23 November the last five lessons were retired and added again
+as lessons 17 to 21. No chip but the team's own reference chips had been made for the retired
+lessons, so no credential rests on the fault.
+
+1. L2 is new: what the stored runs of a lesson with memory must be, and the check they pass before
+   the lesson goes live. The first version of the new counter failed that check, with a counter whose
+   top bit ignored reset answering every stored run, and was corrected before it went on chain.
+2. O4 is new: the operator hands the LessonBook and the Fab to another contract only when that
+   contract can make one change, committed to in advance, and must offer both straight back.
+3. G6 states the chance for the new lessons. G17 loses its exception: the register lesson whose
+   margin was 1.48 is retired, and its replacement has 1.95.
+4. The Fab's BEM ceiling per chip (M6) has headroom now: 2,100,000 against 2,000,128 for the
+   dearest chip the course allows, so a small rise in TapeOut's fees does not refuse a large chip.
+5. Three non-goals are added: wrong chips nobody listed, what a retired lesson's passes mean, and
+   who holds the records of the first lessons.
 
 ## What changed since revision 5
 
@@ -320,7 +342,9 @@ Off chain:
 - G6. A pass means that for every test the lesson prescribes and every beat, the chip's outputs
   equal the lesson's stored expected outputs over exactly its output pins. A lesson that tests
   fewer than all its rows publishes how many it runs and the chance that a chip wrong on a given
-  share of inputs still passes.
+  share of inputs still passes. For the lessons with memory: a chip right on the always-checked
+  runs and on k of the n drawn runs passes with chance (k / n)^2, where n is 31, and 30 for the
+  counter.
 - G7. Removed. It bounded per-learner masks, which no longer exist.
 - G8. Each chip has one maker: the caller on the paid path, the signer on the free path, written
   by the Fab in the tape-out transaction and never changed. Lineage, pass records, events and the
@@ -349,8 +373,8 @@ Off chain:
   never holds a record.
 - G16. Grading in pieces gives the same result as grading in one call. Progress only moves
   forward, the order of tests is fixed by the seed, and anyone may send the next piece.
-- G17. Every lesson's gas allowance per beat is at least one and a half times (1.48 for the 4-bit
-  register lesson, whose data is live) the cost of the dearest chip the lesson's limits allow, run cold (every account it touches unread before), so
+- G17. Every live lesson's gas allowance per beat is at least one and a half times the cost of the
+  dearest chip the lesson's limits allow, run cold (every account it touches unread before), so
   that the allowance never decides the result for a correct chip. Shown by one measured test per
   lesson over several shapes: long chains of gates, the deepest nesting, the widest reuse, reused
   chips with the widest pins in the course, and all memory at the bottom of the deepest nesting.
@@ -358,7 +382,15 @@ Off chain:
 ### LessonBook
 - L1. A lesson goes live only with a reference chip that passes it under the real Grader, and the
   check that this happened is a public test anyone can rerun. The contract itself cannot know a
-  truth table is the intended one; this is the operator's duty, stated in O2.
+  truth table is the intended one; this is the operator's duty, stated in O2. For a lesson added
+  after the course was seeded, the reference chip passes on a fork of the live course in that public
+  test, and the first chip to pass on chain is a learner's.
+- L2. A lesson with memory cannot be passed by a chip that ignores its inputs, nor by one that
+  breaks a behaviour the lesson names. It stores at least 32 runs from a cleared chip whose
+  expected answers all differ. Its hand-made runs are always checked, and at least two more are
+  picked by the hash of a block after the chip is made. Before it goes live its stored runs are
+  run against a list of deliberately wrong chips, each with one named behaviour broken, and every
+  one must fail an always-checked run. The list is finite and is in a public test.
 
 ### Credential
 - CR1. Only the Grader issues, and its address is fixed at deploy. At most one credential per
@@ -502,6 +534,11 @@ Off chain:
   retiring a lesson others build on, prices, the free list, the daily cap, the relay, pausing, and
   withdrawing the floats. Neither the LessonBook nor the Fab can be renounced: with no operator a
   wrong lesson could never be retired and the floats could never be withdrawn.
+- O4. The LessonBook and the Fab are handed to a contract only when its verified source shows that
+  it can make one set of changes fixed by hash at its deploy, once, that it reads every change
+  back, and that it ends the same transaction by offering both to the operator wallet it was built
+  with and to no one else. Until the operator accepts, that contract owns both and can do nothing
+  with them.
 
 ### General standards
 
@@ -514,6 +551,8 @@ Off chain:
      state-changing function the Fab and the Grader define. The one exception is the two-step
      ownership hand-over inherited from OpenZeppelin, which touches no ledger, chip or result.
    - Small lessons: test every input, never a hand-picked list.
+   - Lessons with memory: many stored runs with different answers, some picked by a block hash,
+     and a list of wrong chips the runs must refuse (L2). One stored run is a hand-picked list.
    - Text in pages: text nodes only, a rule a grep can check.
    - Rate limits: an atomic sliding window. Covers concurrent requests, not large address pools.
 2. Normalize before you compare.
@@ -549,6 +588,15 @@ Off chain:
      lesson's own first.
    - Full correctness on wide lessons. Sampled tests prove the published number of tests and
      nothing more.
+   - A wrong chip nobody listed. L2's list of wrong chips is finite. A chip with memory that is
+     right on the always-checked runs and on most of the drawn ones passes at the chance G6 states.
+   - What a pass of a retired lesson means. Results and credentials are never revoked, so a pass of
+     a lesson stands after the lesson is retired, with the tests that lesson had. Lessons 12 to 16
+     as first added were retired on 23 November; the only chips that ever passed them are the
+     team's reference chips 15 to 19.
+   - The records of the first 16 lessons. The team's reference chips were the first chip of their
+     design in each, and hold each record. A learner who draws the same design is marked as
+     matching it and cannot hold that record. Lessons 17 to 21 have no chip from the team.
    - A sampled chip nobody grades in time. Its tests come from the hash of the block after the
      tape-out, which X Layer serves for 8,191 blocks, a little over two hours. If no one calls
      grade inside that window the chip expires as not passed and the try is spent. Anyone can
@@ -611,9 +659,10 @@ duty of the docs page, not of a contract.
 | G13 | `LessonBook` has no function that edits a lesson; `Fab._make` refuses a retired one | `LessonBook.t.sol`: `test_Retire_ChangesOnlyTheRetiredFlag`; `test_Retire_DoesNotStopAChipAlreadySubmitted` |
 | G14 | `Grader.submit`, `_lineage` | `test_Copy_ALaterIdenticalChipPointsToTheFirst`, `test_Copy_ADifferentDesignIsNotMarked`, `test_Copy_IsMarkedWithinALessonOnlyAndAfterAFail`, `test_Copy_SeesThroughReusedChips` |
 | G15 | `Grader._pass` | `test_Record_MovesOnlyToAStrictlySmallerPassingChip`, `test_Record_ATieGoesToTheEarlierSubmission`, `test_Record_NeverGoesToACopy` |
-| G17 | `Course._allowance` (the lesson data); checked against the TapeOut processor itself | `Allowance.fork.t.sol`: `test_Allowance_IsAtLeastOneAndAHalfTimesTheDearestColdBeat`; `Course.fork.t.sol`: the four `test_Allowance_` tests |
+| G17 | `Course._allowance` (the lesson data); checked against the TapeOut processor itself | `Allowance.fork.t.sol`: `test_Allowance_IsAtLeastOneAndAHalfTimesTheDearestColdBeat`; `RevisedAllowance.fork.t.sol`: `test_RevisedAllowance_IsAtLeastOneAndAHalfTimesTheDearestColdBeat` (lessons 17 to 21); `Course.fork.t.sol`: the four `test_Allowance_` tests |
 | G16 | `Grader._grade`, `_pause`, `_runFor` | `test_Pieces_GiveTheSameResultAsOneCall`, `test_Pieces_CarryAChipsMemoryAcrossCalls`, `test_Grade_TakingTheSeedIsProgressAndOutlivesTheWindow` |
-| L1 | The operator's duty; the lessons and their reference chips are in `script/course` | `Course.fork.t.sol`: `test_L1_EveryReferenceChipPassesItsOwnLesson` |
+| L1 | The operator's duty; the lessons and their reference chips are in `script/course` | `Course.fork.t.sol`: `test_L1_EveryReferenceChipPassesItsOwnLesson`; `CourseRevisionRehearsal.fork.t.sol`: `test_AfterTheRevision_ALearnerPassesTheNewLessonsInOrder`, `test_L1_ReferenceChipsAnswerEveryStoredRun` |
+| L2 | The lesson data: `Course._revisedStateful`, `beatInputs`, `_counterResetRun`, `_seenBefore`; picked by `Grader._runFor` | `WrongChips.fork.t.sol`: `test_WrongChips_EveryOneFailsAnAlwaysCheckedRun`; `audit/ReplayChip.audit.t.sol` (the replay chip under 64 block hashes; no two stored runs expect one answer); `CourseRevisionRehearsal.fork.t.sol`: `test_Counter_StoredRunsWrapAndResetFromHighCounts`, `test_Counter_AResetThatMissesTheTopBitNeverPasses` |
 | CR1 | `Credential.issue`, `_update`, `approve`, `setApprovalForAll` | `Credential.t.sol`: `testFuzz_Issue_OnlyTheGrader`, `test_Issue_OncePerLearnerPerLesson`, `test_Issue_CallsNothingOnTheHolder`, `test_Token_CannotBeMovedApprovedOrBurned` |
 | CR2 | `Credential.tokenURI`; `LessonBook._checkName` | `testFuzz_TokenURI_ParsesForAnyChipId`; `LessonBook.t.sol`: `testFuzz_AddLesson_NameHoldsOnlySafeCharacters` |
 | CR3 | `Grader.passesOf` | `test_PassesOf_HoldsWhatAStrangerNeedsToCheckAgain` |
@@ -645,6 +694,7 @@ duty of the docs page, not of a contract.
 | R8 | `packages/relay/src/index.ts` `fetch`, `config.ts` `freePathOpen` | `route.test.ts`; `test/attack/limits.test.ts` |
 | R9 | `ratelimit.ts` `enforceIpMinuteLimit` (Cloudflare's rate-limit binding) | `route.test.ts`; live: 70 quick calls, refused from the 61st |
 | R10 | `index.ts` `freeTapeOut` (the order of spending, the give-back on the relay's own failures); `ratelimit.ts` `spendIdentityAndWallet`, `spendIpDay`, `giveBack`, `RateLimiter.giveBack`; `chain.ts` `preCheck` (reads the lesson) | `ratelimit.test.ts`; `test/audit/relay-audit.test.ts` (F2, F3, F4); `test/attack/limits.test.ts` |
+| O4 | `CourseRevision.revise`, `_checkResult`; its constructor (the operator must own both) | `CourseRevision.fork.t.sol` (its refusals, on a fork from before the revision); `CourseRevisionRehearsal.fork.t.sol`: `test_AfterTheRevision_ControlIsBackWithTheOperator`, `test_AfterTheRevision_NewLessonsReadBackAsCommitted` |
 | O2 | `LessonBook.renounceOwnership` and `Fab.renounceOwnership` revert | `LessonBook.t.sol`: `test_RenounceOwnership_IsDisabled`; `Fab.fork.t.sol`: `test_RenounceOwnership_IsDisabled` |
 
 What the tests do not cover is written at the top of each test file.
@@ -660,3 +710,6 @@ What the tests do not cover is written at the top of each test file.
   security self-audit attacked the live contracts and the relay on forks on 16 November. It was run
   by the same team; no outside auditor has looked yet.
 - The four course contracts went live on X Layer mainnet on 16 November, after the review above.
+- An audit by a reader who had seen none of the build, working only from a written brief, ran on
+  18 November. Its one serious finding is closed by the course revision of 23 November. It was
+  still commissioned by the team; no outside auditor has looked yet.
