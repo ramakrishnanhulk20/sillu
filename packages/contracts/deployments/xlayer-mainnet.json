@@ -48,7 +48,8 @@
     "grader": "0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D",
     "fab": "0x223A525F6C129A56049e91f1469E41474a0E9528",
     "deployer": "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01",
-    "operator": "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01",
+    "operator": "0x96E854aBDdc5C618ca843956d1303017b586aB75",
+    "operatorSince": "2026-11-18, accepted by the payout wallet, read back at block 76221218; the deployer operated the course from its deploy until then",
     "payout": "0x96E854aBDdc5C618ca843956d1303017b586aB75",
     "deployBlock": 76035325,
     "sourceVerification": {
@@ -343,6 +344,148 @@
       "bemAfter": "0.00009819",
       "bemSpent": "0.1800018",
       "fabBemAfter": "0"
+    },
+    "revision": {
+      "date": "2026-11-23",
+      "what": "Lessons 12 to 16 were added again as lessons 17 to 21 and the old five retired, in one transaction. The memory bit, the register and the counter each store 32 runs and are graded on their hand-made runs plus two runs picked by the hash of a block after the chip is made. The ALU and the Sillu-4 computer are unchanged. The Fab's BEM ceiling per chip went from 2000128 to 2100000.",
+      "why": "A chip with no memory passed lesson 12 by replaying its one stored run. Lessons can never be edited, and each lesson requires the one before it, so the five were replaced together.",
+      "courseRevision": "0x41a05Ee7Dca342e1c040BFc280D94D4Cd077325b",
+      "sourceCommit": "f8fb4ef",
+      "sourceVerification": {
+        "sourcify": "exact_match for CourseRevision, 2026-11-23"
+      },
+      "lessons": [
+        {
+          "course": 12,
+          "name": "Memory bit",
+          "retired": 12,
+          "lessonId": 17,
+          "requires": [
+            11
+          ],
+          "runs": 32,
+          "tests": 3,
+          "alwaysChecked": 1,
+          "priceOkb": "0.004",
+          "tableKeccak": "0xd97c4123fb2635f334521a75a807e383bd1bdad7e32afa5607caba4bbd271bc8"
+        },
+        {
+          "course": 13,
+          "name": "4-bit register",
+          "retired": 13,
+          "lessonId": 18,
+          "requires": [
+            17
+          ],
+          "runs": 32,
+          "tests": 3,
+          "alwaysChecked": 1,
+          "priceOkb": "0.004",
+          "tableKeccak": "0x58bf535a2c1b7139a44801573603d5dee974ab02419010d933907741d80a5c7e"
+        },
+        {
+          "course": 14,
+          "name": "4-bit counter",
+          "retired": 14,
+          "lessonId": 19,
+          "requires": [
+            18
+          ],
+          "runs": 32,
+          "tests": 4,
+          "alwaysChecked": 2,
+          "priceOkb": "0.004",
+          "tableKeccak": "0xbb6c8c7b1bfb67f9ffc503666af76278c8a5a686e5b6eae37acff352b0aad75d"
+        },
+        {
+          "course": 15,
+          "name": "ALU",
+          "retired": 15,
+          "lessonId": 20,
+          "requires": [
+            19
+          ],
+          "runs": 2048,
+          "tests": 24,
+          "alwaysChecked": 8,
+          "priceOkb": "0.004",
+          "tableKeccak": "0x660bceb6b1bb57803a65cac2f3ad55dbf0eb1869634a5a32e6f0484b56e9b57d"
+        },
+        {
+          "course": 16,
+          "name": "Sillu-4 computer",
+          "retired": 16,
+          "lessonId": 21,
+          "requires": [
+            20
+          ],
+          "runs": 32,
+          "tests": 3,
+          "alwaysChecked": 2,
+          "priceOkb": "0.004",
+          "tableKeccak": "0xce22dd4e25eefd447bdebab976434222d009ec5dfb499dab253045db776cf536"
+        }
+      ],
+      "transactions": [
+        {
+          "step": "deploy CourseRevision",
+          "from": "deployer",
+          "hash": "0xd0184c4200948a05716df61cfca830c712863a5a722b8383a0e66c0cb5401a07",
+          "block": 76648743,
+          "gasUsed": 1892403
+        },
+        {
+          "step": "offer the LessonBook to CourseRevision",
+          "from": "operator",
+          "hash": "0xba0da6589bf5288d53c2c84d1629bea4830a81693b76d9dbda40fdcc0e445337",
+          "block": 76650389,
+          "gasUsed": 47818
+        },
+        {
+          "step": "offer the Fab to CourseRevision",
+          "from": "operator",
+          "hash": "0x6346801cdb9f3256b348fb837a8324700927b8cb8fe92e59315a7d21dbadd2ab",
+          "block": 76650424,
+          "gasUsed": 47847
+        },
+        {
+          "step": "revise: add lessons 17 to 21, price them, retire 12 to 16, set the BEM ceiling, offer both contracts back",
+          "from": "deployer",
+          "hash": "0x953b333c33c36452279a9bc70a767a0e4b9cd6a6618245037304d651dbab5501",
+          "block": 76650603,
+          "gasUsed": 8908159
+        },
+        {
+          "step": "accept the LessonBook back",
+          "from": "operator",
+          "hash": "0xe3b92356d155ef5df00b57caf8dd7c2c3cbc12753ea460db76e010fc39b88483",
+          "block": 76652605,
+          "gasUsed": 28288
+        },
+        {
+          "step": "accept the Fab back",
+          "from": "operator",
+          "hash": "0xffa48a972c46a1d12141a988ebcaff11bd86f151875d68937e661de252222718",
+          "block": 76652625,
+          "gasUsed": 28310
+        }
+      ],
+      "abandoned": {
+        "courseRevision": "0xaBe15c8A4B7E47a098b0A2F45AFdd4fE0712F52e",
+        "hash": "0x53ffa2594fcf146c6328953fbb147b1bacee7db4eb3e2b8dbea53f3b3fc97d4d",
+        "block": 76238182,
+        "gasUsed": 1892403,
+        "why": "Deployed on 18 Nov and never offered either contract, so it never ran and never can. It committed to a counter table that a counter with a faulty reset could pass; the table was corrected before any offer was made."
+      },
+      "referenceChips": "None on chain for lessons 17 to 21: the first chip to pass each holds its first-of-design mark and its record. The reference designs pass all five through the real Fab and Grader on a fork of the live course (test/CourseRevisionRehearsal.fork.t.sol).",
+      "totals": {
+        "readAtBlock": 76652672,
+        "lessonCount": 21,
+        "deployerOkbSpent": "0.000266552265",
+        "deployerOkbAfter": "0.00257881561",
+        "deployerGasUsed": 12692965,
+        "operatorGasUsed": 152263
+      }
     }
   }
 }
