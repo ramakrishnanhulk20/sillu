@@ -486,21 +486,39 @@ library Course {
         revert NoSuchLesson(lessonId);
     }
 
-    /// The inputs of one attempt at a drawn run: one keccak word of the seed, the lesson, the run and
-    /// the attempt, read as beats of nIn bits from the lowest bits up. Every lesson it serves needs at
-    /// most 80 of the 256 bits.
+    /// The word one attempt at a drawn run is read from: keccak of the seed, the lesson, the run and
+    /// the attempt. beatInputs reads each beat's inputs out of it.
     function drawnInputs(uint256 lessonId, uint256 run, uint256 attempt) internal pure returns (uint256) {
         return uint256(keccak256(abi.encode(RUN_SEED, lessonId, run, attempt)));
     }
 
+    /// One beat's inputs out of a drawn word. The memory bit and the register read nIn bits a beat
+    /// from the lowest bits up, so every input is a fair coin. The counter's one input is reset, and a
+    /// fair coin would reset it every other beat and keep it under four: it reads three bits a beat
+    /// and resets only when all three are set, one beat in eight, so a drawn run counts into its high
+    /// bits and resets from there. No lesson needs more than 80 of the 256 bits.
+    function beatInputs(uint256 lessonId, uint256 word, uint256 beat, uint256 nIn) internal pure returns (uint256) {
+        if (lessonId == COUNTER4) return ((word >> (3 * beat)) & 7) == 7 ? 1 : 0;
+        return (word >> (beat * nIn)) & ((uint256(1) << nIn) - 1);
+    }
+
+    /// How many hand-made runs a revised lesson always checks: one, and two for the counter.
+    function fixedRuns(uint256 lessonId) internal pure returns (uint256) {
+        return lessonId == COUNTER4 ? 2 : 1;
+    }
+
     /// The revised memory bit, register or counter: 32 runs from an all-zero start, graded like Sillu-4.
-    /// Run 0 is the live lesson's hand-made run and is always checked. Runs 1 to 31 are drawn from
-    /// RUN_SEED, and two of them are picked by the hash of a block after the chip is made, so its maker
-    /// cannot know them. A drawn run that expects the same answer as an earlier run is drawn again, so
-    /// all 32 expected answers differ: a chip that ignores its inputs gives one fixed answer, matches at
-    /// most one run, and cannot pass, since run 0 is always checked and every drawn run differs from it.
-    /// A chip right on run 0 and on k of the 31 drawn runs passes with chance (k / 31)^2: none at
-    /// k = 0, 26.6 percent at k = 16, 93.7 percent at k = 30. Pins and limits are the live lesson's.
+    /// Run 0 is the live lesson's hand-made run and is always checked. The counter's run 1 is hand-made
+    /// and always checked too: run 0 counts past fifteen and around but resets only from one and from
+    /// zero, so run 1 resets from fourteen and from one, which a counter whose reset misses a bit fails.
+    /// The other runs are drawn from RUN_SEED, and two of them are picked by the hash of a block after
+    /// the chip is made, so its maker cannot know them. A drawn run that expects the same answer as an
+    /// earlier run is drawn again, so all 32 expected answers differ: a chip that ignores its inputs
+    /// gives one fixed answer, matches at most one run, and cannot pass, since run 0 is always checked
+    /// and every other run differs from it. A chip right on the always-checked runs and on k of the n
+    /// drawn runs (n is 31, and 30 for the counter) passes with chance (k / n)^2: none at k = 0, about
+    /// 27 percent at half of them, about 94 percent at all but one. Pins and limits are the live
+    /// lesson's.
     function _revisedStateful(uint256 lessonId)
         private
         pure
@@ -508,9 +526,10 @@ library Course {
     {
         bytes memory handMade;
         (l, handMade) = _lesson(lessonId);
+        uint256 fixedCount = fixedRuns(lessonId);
         l.runs = uint32(STATEFUL_RUNS);
-        l.tests = 3;
-        l.fixedTests = 1;
+        l.fixedTests = uint32(fixedCount);
+        l.tests = uint32(fixedCount + 2);
 
         tests = new bytes(handMade.length * STATEFUL_RUNS);
         for (uint256 i = 0; i < handMade.length; ++i) {
@@ -518,13 +537,33 @@ library Course {
         }
         uint256[] memory answers = new uint256[](STATEFUL_RUNS);
         answers[0] = _answers(tests, 0, l.beats);
-        for (uint256 run = 1; run < STATEFUL_RUNS; ++run) {
-            // Ends: RUN_SEED throws away two draws of the memory bit and none of the register or counter.
+        if (lessonId == COUNTER4) {
+            _counterResetRun(tests, l.beats);
+            answers[1] = _answers(tests, 1, l.beats);
+        }
+        for (uint256 run = fixedCount; run < STATEFUL_RUNS; ++run) {
+            // Ends: RUN_SEED throws away a handful of draws at most, checked by the course tests.
             for (uint256 attempt = 0;; ++attempt) {
                 _drawRun(tests, lessonId, l, run, attempt);
                 answers[run] = _answers(tests, run, l.beats);
                 if (!_seenBefore(answers, run)) break;
             }
+        }
+    }
+
+    /// The counter's run 1: count to fourteen, reset, count to one, reset, count on. At fourteen the
+    /// count and the count plus one have every bit set between them except the count's lowest, which
+    /// the reset from one covers: a bit that keeps its value through a reset, or keeps counting
+    /// through one, shows in the answer.
+    function _counterResetRun(bytes memory tests, uint256 beats) private pure {
+        uint256 q = 0;
+        uint256 out;
+        for (uint256 beat = 0; beat < beats; ++beat) {
+            uint256 reset = beat == 14 || beat == 16 ? 1 : 0;
+            (out, q) = stateModel(COUNTER4, q, reset);
+            uint256 offset = 2 * (beats + beat);
+            tests[offset] = bytes1(uint8(reset));
+            tests[offset + 1] = bytes1(uint8(out));
         }
     }
 
@@ -535,11 +574,10 @@ library Course {
         pure
     {
         uint256 word = drawnInputs(lessonId, run, attempt);
-        uint256 mask = (uint256(1) << l.nIn) - 1;
         uint256 q = 0;
         uint256 out;
         for (uint256 beat = 0; beat < l.beats; ++beat) {
-            uint256 inputs = (word >> (beat * l.nIn)) & mask;
+            uint256 inputs = beatInputs(lessonId, word, beat, l.nIn);
             (out, q) = stateModel(lessonId, q, inputs);
             uint256 offset = 2 * (run * l.beats + beat);
             tests[offset] = bytes1(uint8(inputs));
