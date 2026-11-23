@@ -50,12 +50,6 @@ export function Hero() {
 
       <div className="hero-copy">
         <T as="p" className="label hero-eyebrow" en="A chip school on TapeOut" zh="TapeOut 上的芯片学校" />
-        <div className="hero-tamil">
-          <span className="hero-tamil-word" lang="ta">
-            சில்லு
-          </span>
-          <T className="hero-tamil-caption" en="Tamil for chip" zh="泰米尔语，意为“芯片”" />
-        </div>
         <h1 className="hero-title">Sillu</h1>
         <T
           as="p"

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { anekLatin, anekTamil, notoSansSC, plexMono } from "./fonts";
+import { anekLatin, notoSansSC, plexMono } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -23,7 +23,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="en"
       data-lang="en"
-      className={`${anekLatin.variable} ${anekTamil.variable} ${plexMono.variable} ${notoSansSC.variable}`}
+      className={`${anekLatin.variable} ${plexMono.variable} ${notoSansSC.variable}`}
       suppressHydrationWarning
     >
       <head>

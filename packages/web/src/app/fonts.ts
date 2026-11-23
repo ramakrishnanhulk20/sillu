@@ -1,18 +1,11 @@
-import { Anek_Latin, Anek_Tamil, IBM_Plex_Mono, Noto_Sans_SC } from "next/font/google";
+import { Anek_Latin, IBM_Plex_Mono, Noto_Sans_SC } from "next/font/google";
 
-// Anek is one family drawn for India's scripts, so the name is set in Latin and in Tamil from the
-// same hand. Its width axis gives the wide title and the normal text from one file.
+// Anek's width axis gives the wide title and the normal text from one file.
 export const anekLatin = Anek_Latin({
   subsets: ["latin"],
   axes: ["wdth"],
   display: "swap",
   variable: "--font-anek-latin",
-});
-
-export const anekTamil = Anek_Tamil({
-  subsets: ["tamil"],
-  display: "swap",
-  variable: "--font-anek-tamil",
 });
 
 export const plexMono = IBM_Plex_Mono({

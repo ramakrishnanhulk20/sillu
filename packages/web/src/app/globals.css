@@ -13,7 +13,6 @@
   --color-copper-lo: #6b3d12;
 
   --font-display: var(--font-anek-latin), var(--font-noto-sc), system-ui, sans-serif;
-  --font-tamil: var(--font-anek-tamil), var(--font-anek-latin), sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
   --ease-rise: cubic-bezier(0.2, 0.7, 0.1, 1);
@@ -396,7 +395,7 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 }
 
 .hero-title {
-  margin-top: 4px;
+  margin-top: 12px;
   animation: rise 700ms var(--ease-rise) 120ms both;
   font-family: var(--font-anek-latin), sans-serif;
   font-size: clamp(5rem, 17vw, 16rem);
@@ -406,29 +405,6 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   letter-spacing: -0.04em;
   color: var(--color-text);
   margin-left: -0.04em;
-}
-
-.hero-tamil {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 14px;
-  animation: fade 500ms ease-out 100ms both;
-}
-
-.hero-tamil-word {
-  font-family: var(--font-tamil);
-  font-size: clamp(1.25rem, 2.2vw, 2rem);
-  font-weight: 500;
-  line-height: 1;
-  color: var(--color-copper);
-}
-
-.hero-tamil-caption {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  color: var(--color-text-3);
-  white-space: nowrap;
 }
 
 .hero-sentence {
@@ -678,7 +654,6 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 @media (prefers-reduced-motion: reduce) {
   .hero-nav,
   .hero-eyebrow,
-  .hero-tamil,
   .hero-title,
   .hero-sentence,
   .hero-actions,
