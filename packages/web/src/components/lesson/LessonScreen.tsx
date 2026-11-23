@@ -126,6 +126,8 @@ export function LessonScreen() {
   const [hinted, setHinted] = useState(false);
   const [pointer, setPointer] = useState<Port | null>(null);
   const svg = useRef<SVGSVGElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const revealed = useRef("");
 
   useEffect(() => {
     const asked = Number(new URLSearchParams(window.location.search).get("n") ?? "1");
@@ -281,6 +283,23 @@ export function LessonScreen() {
     if (at !== undefined) beacons.push(at);
   }
   const armedAt = armed === null ? undefined : armed.end === "source" ? sourcePoint(layout, armed.source) : targetPoint(layout, armed.target);
+
+  // On a narrow screen the board scrolls sideways, so the spot to press can be out of sight. Each
+  // new spot is brought into view once; after that the learner's own scrolling is left alone.
+  const reveal = (el: SVGCircleElement | null) => {
+    const box = canvas.current;
+    if (el === null || box === null) return;
+    const key = `${lesson.place}:${el.getAttribute("cx")},${el.getAttribute("cy")}`;
+    if (revealed.current === key) return;
+    revealed.current = key;
+    if (box.scrollWidth <= box.clientWidth) return;
+    const spot = el.getBoundingClientRect();
+    const frame = box.getBoundingClientRect();
+    const middle = spot.left + spot.width / 2;
+    if (middle > frame.left + 32 && middle < frame.right - 32) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ left: box.scrollLeft + middle - frame.left - frame.width / 2, behavior: calm ? "auto" : "smooth" });
+  };
 
   const portClass = (role: "source" | "target", isArmed: boolean, open: boolean) =>
     `ed-port is-${role}${isArmed ? " is-armed" : ""}${open ? " is-open" : ""}`;
@@ -477,7 +496,7 @@ export function LessonScreen() {
             </button>
           </div>
 
-          <div className="lesson-canvas">
+          <div className="lesson-canvas" ref={canvas}>
             <svg
               ref={svg}
               className={`schem ed${armed ? ` is-arming-${armed.end}` : ""}`}
@@ -583,7 +602,7 @@ export function LessonScreen() {
                 };
                 return (
                   <g key={`in${p.index}`}>
-                    {pointsAt({ kind: "switch", index: p.index }) ? <circle className="ed-beacon" cx={p.x} cy={p.y} r="13" /> : null}
+                    {pointsAt({ kind: "switch", index: p.index }) ? <circle ref={reveal} className="ed-beacon" cx={p.x} cy={p.y} r="13" /> : null}
                     <g
                       className={`schem-switch${on ? " is-high" : ""}`}
                       role="switch"
@@ -633,7 +652,7 @@ export function LessonScreen() {
               })}
 
               {beacons.map((at, i) => (
-                <circle key={i} className="ed-beacon" cx={at.x} cy={at.y} r="6" />
+                <circle key={i} ref={i === 0 ? reveal : undefined} className="ed-beacon" cx={at.x} cy={at.y} r="6" />
               ))}
             </svg>
           </div>
