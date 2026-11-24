@@ -13,9 +13,9 @@
 //
 // Needs anvil (Foundry) on the PATH, or its full path in ANVIL. Every transaction goes to the fork.
 // Port 8545 and X Layer itself are never written to. Stop with Ctrl+C: both servers stop with it.
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,7 +106,24 @@ const anvil = spawn(
 );
 children.push(anvil);
 anvil.on("error", () => fail(`could not start anvil ("${ANVIL}"). Install Foundry, or set ANVIL to anvil's full path`));
-anvil.on("exit", () => stopping || fail("anvil stopped"));
+// anvil has stopped twice after about three hours, once with nothing in its own logs. So its end is
+// recorded: the exit code tells a crash, a kill and a Ctrl+C apart, and every two minutes a line
+// says how much memory it holds and how much the machine has left.
+anvil.on("exit", (code, signal) => stopping || fail(`anvil stopped (exit code ${code}, signal ${signal}); its memory up to then is in .fork-logs/anvil.mem.log`));
+const memLog = join(logs, "anvil.mem.log");
+writeFileSync(memLog, "");
+if (process.platform === "win32") {
+  const ask = [
+    `$p = Get-Process -Id ${anvil.pid}`,
+    "$os = Get-CimInstance Win32_OperatingSystem",
+    '"anvil working {0:N0} MB, private {1:N0} MB; machine free {2:N1} GB, commit free {3:N1} GB" -f ($p.WorkingSet64/1MB), ($p.PrivateMemorySize64/1MB), ($os.FreePhysicalMemory/1MB), ($os.FreeVirtualMemory/1MB)',
+  ].join("; ");
+  setInterval(() => {
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ask], (err, out) => {
+      if (!err && !stopping) appendFileSync(memLog, `${new Date().toISOString()} ${out.trim()}\n`);
+    });
+  }, 120_000).unref();
+}
 
 for (let i = 0; i < 120 && !(await answers()); i++) await sleep(1_000);
 if ((await rpc("eth_chainId")) !== "0xc4") fail("the fork is not on chain id 196");
