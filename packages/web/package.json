@@ -15,7 +15,8 @@
     "abi": "node scripts/make-abi.mjs",
     "fork": "node scripts/fork-stack.mjs",
     "check:tapeout": "node scripts/check-tapeout.ts",
-    "fork:site": "node scripts/fork-site.mjs"
+    "fork:site": "node scripts/site.mjs --fork",
+    "site": "node scripts/site.mjs"
   },
   "dependencies": {
     "@privy-io/react-auth": "3.51.4",
