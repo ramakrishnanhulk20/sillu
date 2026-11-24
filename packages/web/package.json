@@ -17,7 +17,8 @@
     "check:tapeout": "node scripts/check-tapeout.ts",
     "fork:site": "node scripts/site.mjs --fork",
     "site": "node scripts/site.mjs",
-    "check:coach": "node scripts/check-coach.ts"
+    "check:coach": "node scripts/check-coach.ts",
+    "check:frames": "node scripts/check-frames.ts"
   },
   "dependencies": {
     "@privy-io/react-auth": "3.51.4",
