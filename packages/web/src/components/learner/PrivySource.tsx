@@ -10,14 +10,16 @@ import type { LearnerState } from "./learner";
 /**
  * Sign-in through Privy. Someone who signs in with Google or an email address gets a wallet made for
  * them; someone who signs in with their own wallet keeps it. Which ways are offered is set in the
- * Privy dashboard, not here. Signing prompts stay on: a learner sees every design before it is signed.
+ * Privy dashboard, not here; this file only orders the wallets and leaves Solana ones out. Signing
+ * prompts stay on: a learner sees every design before it is signed.
  */
 export default function PrivySource({ report }: { report: (state: LearnerState) => void }) {
   return (
     <PrivyProvider
       appId={PRIVY_APP_ID}
       config={{
-        appearance: { theme: "dark", accentColor: "#D9822B" },
+        // OKX Wallet leads the list: Sillu lives on X Layer, and that is the wallet its people hold.
+        appearance: { theme: "dark", accentColor: "#D9822B", walletChainType: "ethereum-only", walletList: ["okx_wallet", "detected_ethereum_wallets", "metamask", "wallet_connect"] },
         embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } },
         defaultChain: xlayer,
         supportedChains: [xlayer],
