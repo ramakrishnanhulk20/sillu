@@ -1524,6 +1524,24 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   color: var(--color-copper-hi);
 }
 
+.coach-asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+
+.coach-asks:empty {
+  display: none;
+}
+
+.ed-number {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  fill: var(--color-text-3);
+  pointer-events: none;
+  user-select: none;
+}
+
 .coach-back {
   margin-bottom: 16px;
 }

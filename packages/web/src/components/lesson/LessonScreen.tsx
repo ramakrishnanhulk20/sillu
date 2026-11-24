@@ -5,9 +5,10 @@ import { formatEther, hexToBytes } from "viem";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { T } from "@/components/T";
 import { TapeOut } from "@/components/lesson/TapeOut";
-import { nextStep, type Armed, type Spot } from "@/lib/coach.ts";
+import data from "@/data/chips.json";
+import { canWalk, nextStep, type Armed, type Spot } from "@/lib/coach.ts";
 import { loadCourse, loadRows, SILLU_CIRCUITS, type CourseLesson } from "@/lib/course.ts";
-import { compile, type Design, type Source } from "@/lib/design.ts";
+import { compile, fromNetlist, type Design, type Source } from "@/lib/design.ts";
 import { layoutDesign, type EditorLayout, type LaidNode, type Port, type Target } from "@/lib/editor-layout.ts";
 import { LESSON_TEXT, pinNames } from "@/lib/lesson-text.ts";
 import { Simulator } from "@/lib/sim.ts";
@@ -125,6 +126,7 @@ export function LessonScreen() {
   const [tried, setTried] = useState(false);
   const [guide, setGuide] = useState(true);
   const [hinted, setHinted] = useState(false);
+  const [steps, setSteps] = useState(false);
   const [pointer, setPointer] = useState<Port | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -146,6 +148,7 @@ export function LessonScreen() {
     setSelected(null);
     setTried(false);
     setHinted(false);
+    setSteps(false);
     setRows(null);
     let current = true;
     loadRows(lesson.id).then(
@@ -176,6 +179,14 @@ export function LessonScreen() {
     () => (lesson === undefined || rows === null ? null : runTests(lesson, rows, compiled?.ok ? compiled.netlist : null)),
     [lesson, rows, compiled],
   );
+  // A design known to pass this lesson, for a learner who asks to be shown the steps: the reference
+  // chip, when it is built only from parts the editor can place.
+  const reference = useMemo(() => {
+    const chip = lesson === undefined ? undefined : data.chips.find((c) => c.lesson === lesson.place && c.nIn === lesson.nIn && c.nOut === lesson.nOut);
+    if (chip === undefined) return null;
+    const design = fromNetlist(chip.netlist, chip.nIn, chip.nOut);
+    return canWalk(design) ? design : null;
+  }, [lesson]);
 
   if (course === "failed") {
     return (
@@ -264,6 +275,12 @@ export function LessonScreen() {
   const wide = lesson.nIn > WIDE_INPUTS;
   const shown = tests === null ? [] : total <= ROWS_SHOWN ? tests : tests.filter((t) => !t.right).slice(0, 8);
 
+  // Wired, running and wrong: the moment a learner is most likely to be stuck.
+  const wrong = compiled.ok && total > 0 && passed < total;
+  const inverted = wrong && passed === 0 && (tests ?? []).every((t) => t.got !== null && t.got.every((v, i) => v !== t.expected[i]));
+  const tutorial = lesson.place === 1;
+  const walking = steps && reference !== null && !tutorial;
+
   const step = nextStep({
     design,
     armed,
@@ -273,8 +290,10 @@ export function LessonScreen() {
     total,
     overParts,
     stateful: lesson.stateful,
-    walkthrough: lesson.place === 1,
+    walkthrough: tutorial,
     tried,
+    inverted,
+    walk: walking ? { target: reference, ins: pins.ins, outs: pins.outs } : undefined,
   });
   const spots = guide ? step.spots : [];
   const pointsAt = (spot: Spot) => spots.some((s) => same(s, spot));
@@ -456,15 +475,27 @@ export function LessonScreen() {
               </div>
               {guideText(step.say, "coach-say")}
               {step.why ? guideText(step.why, "coach-why") : null}
-              {text && lesson.place !== 1 ? (
-                hinted ? (
-                  guideText(text.hint, "coach-hint")
-                ) : (
-                  <button type="button" className="coach-quiet coach-ask" onClick={() => setHinted(true)}>
-                    <T en="Stuck? Show a hint" zh="卡住了？看一个提示" />
-                  </button>
-                )
-              ) : null}
+              {tutorial || step.done ? null : walking ? (
+                <button type="button" className="coach-quiet coach-ask" onClick={() => setSteps(false)}>
+                  <T en="Stop the steps, I will try myself" zh="停止步骤，我自己试试" />
+                </button>
+              ) : (
+                <>
+                  {text && (hinted || wrong) ? guideText(text.hint, "coach-hint") : null}
+                  <p className="coach-asks">
+                    {text && !hinted && !wrong ? (
+                      <button type="button" className="coach-quiet coach-ask" onClick={() => setHinted(true)}>
+                        <T en="Stuck? Show a hint" zh="卡住了？看一个提示" />
+                      </button>
+                    ) : null}
+                    {reference !== null ? (
+                      <button type="button" className="coach-quiet coach-ask" onClick={() => setSteps(true)}>
+                        <T en={hinted || wrong ? "Still stuck? Show me the steps" : "Show me the steps"} zh={hinted || wrong ? "还是卡住？一步一步教我" : "一步一步教我"} />
+                      </button>
+                    ) : null}
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <button type="button" className="coach-quiet coach-back" onClick={() => setGuide(true)}>
@@ -477,7 +508,7 @@ export function LessonScreen() {
               <T en="Add NAND" zh="添加 NAND" />
             </button>
             {lesson.stateful ? (
-              <button type="button" className="ghost" onClick={() => add("latch")}>
+              <button type="button" className={`ghost${pointsAt({ kind: "add-latch" }) ? " is-spot" : ""}`} onClick={() => add("latch")}>
                 <T en="Add LATCH" zh="添加 LATCH" />
               </button>
             ) : null}
@@ -486,7 +517,7 @@ export function LessonScreen() {
             </button>
             <button
               type="button"
-              className="ghost"
+              className={`ghost${pointsAt({ kind: "reset" }) ? " is-spot" : ""}`}
               disabled={design.nodes.length === 0}
               onClick={() => {
                 change(() => empty(lesson));
@@ -562,6 +593,9 @@ export function LessonScreen() {
                           {n.kind === "latch" ? <rect className="schem-latch-bit" x={n.x + 10} y={n.y + 10} width={n.w - 20} height={n.h - 20} rx="1.5" /> : null}
                         </>
                       )}
+                      <text className="ed-number" x={n.kind === "nand" ? n.x + n.w * 0.34 : n.x + n.w / 2} y={n.kind === "nand" ? n.y + n.h / 2 + 4 : n.y - 6} textAnchor="middle">
+                        {design.nodes.indexOf(node) + 1}
+                      </text>
                     </g>
                     {n.ins.map((_, port) => {
                       const target = { node: n.id, port };
