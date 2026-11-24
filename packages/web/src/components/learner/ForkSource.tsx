@@ -8,8 +8,9 @@ import type { LearnerState } from "./learner";
 
 /**
  * Stands in for sign-in when the site was built to read a private fork on this machine: the learner
- * is the fork node's own first account, and the fork's token server vouches for it. See
- * scripts/fork-stack.mjs. FORK_WALLET is null in any other build, and this file is then never loaded.
+ * is one of the fork node's own accounts, the first unless the address says ?wallet=3, and the
+ * fork's token server vouches for it. See scripts/fork-stack.mjs. FORK_WALLET is null in any other
+ * build, and this file is then never loaded.
  */
 export default function ForkSource({ report }: { report: (state: LearnerState) => void }) {
   const fork = FORK_WALLET;
@@ -18,8 +19,9 @@ export default function ForkSource({ report }: { report: (state: LearnerState) =
 
   useEffect(() => {
     if (fork === null) return;
+    const asked = Number(new URLSearchParams(window.location.search).get("wallet") ?? "0");
     nodeAccounts(fork.rpc).then(
-      (accounts) => setAddress(accounts[0] ?? null),
+      (accounts) => setAddress(accounts[Number.isInteger(asked) && asked >= 0 ? asked : 0] ?? null),
       () => setAddress(null),
     );
   }, [fork]);

@@ -86,6 +86,9 @@ async function sendAs(from, to, data, value = 0n) {
     const receipt = await rpc("eth_getTransactionReceipt", [hash]);
     if (receipt !== null) {
       if (receipt.status !== "0x1") throw new Error("a set-up transaction failed on the fork");
+      // The node lists an address it impersonates among its own accounts. It is only borrowed for
+      // this one transaction.
+      await rpc("anvil_stopImpersonatingAccount", [from]);
       return;
     }
     await sleep(250);
