@@ -1,0 +1,63 @@
+---
+title: Check someone's chips
+description: How to check that a wallet really designed working chips. On a page, or from a terminal with no help from us.
+---
+
+## On the verify page
+
+1. Open the [verify page](/verify/).
+2. Paste the wallet address and press **Check**. If you have no address at hand, press
+   **Use Sillu's own**: it fills in the wallet that made the course's 16 reference chips.
+3. Read the result.
+
+The page loads no sign-in and asks for no wallet. Your browser sends free read calls straight to
+X Layer's public endpoints; nothing passes through a server of ours.
+
+What it shows for the wallet:
+
+- **Every chip it passed a lesson with**, each drawn from its own wiring as stored on X Layer.
+- **The Grader's record of each pass**: how many tests were run, and for a sampled lesson the block
+  whose hash picked them.
+- **Whether the design is its own.** If an earlier chip of the same lesson has the same design, the
+  page says which one.
+- **The credential**, as the picture the Credential contract itself draws.
+- **Whether every chip built into another chip is the same wallet's own.**
+
+Then it stops asking you to trust any of that. When a chip is on show, X Layer runs it again on its
+lesson's stored tests, on two separate endpoints at once, and the page holds every answer against
+the stored one. Where a lesson stores more tests than fit in one call, your browser picks a fresh
+sample each time, so nobody can know in advance which tests will be asked.
+
+Under the score, the chip sits in a box with switches and lamps. Each press is answered by X Layer,
+not by the page.
+
+## From a terminal
+
+The page is a convenience. Everything it does is a public read, and you can do the same with
+[Foundry's `cast`](https://book.getfoundry.sh/cast/) and no key.
+
+Ask the Grader who passed with chip 19, the Sillu-4 computer:
+
+```bash
+cast call 0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D "passedBy(uint256)(address)" 19 --rpc-url https://xlayerrpc.okx.com
+```
+
+It answers `0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01`, the wallet that made it.
+
+Now run that computer yourself. Give it one instruction, `LDI 1` (load the number 1), from a cleared
+memory:
+
+```bash
+cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "step(uint256,bytes,bytes)(bytes,bytes)" 19 0x 0x09 --rpc-url https://xlayerrpc.okx.com
+```
+
+It answers `0x1100` twice: the new memory, then the outputs. Read as bits, that is program counter 1,
+accumulator 1, carry 0. The computer loaded 1 and moved to the next instruction.
+
+More commands, and what each one proves, are in [Prove it yourself](/docs/developers/prove-it).
+
+## What a pass means
+
+A pass says that this wallet taped out this chip through Sillu, and that the chip gave the right
+answers on these tests at this block. It does not say who drew the design. [What a credential
+proves](/docs/concepts/what-it-proves) sets out both sides plainly.

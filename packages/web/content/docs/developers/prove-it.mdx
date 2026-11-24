@@ -1,0 +1,127 @@
+---
+title: Prove it yourself
+description: Commands that check Sillu's claims against X Layer, with the answers you should get. No wallet, no key, no cost.
+---
+
+Everything on this page is a free read of X Layer mainnet. You need
+[Foundry's `cast`](https://book.getfoundry.sh/cast/) for the commands, or nothing but a browser for
+the [verify page](/verify/). Each answer below was copied from a real run on 24 November 2026.
+
+## The first chip computes
+
+Chip 1 on the Sillu processor is a NOT gate made from one NAND. Ask X Layer to run it with its
+input off:
+
+```bash
+cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "eval(uint256,bytes)(bytes)" 1 0x00 --rpc-url https://xlayerrpc.okx.com
+```
+
+```
+0x01
+```
+
+NOT 0 is 1. Its whole wiring is seven bytes, and you can read them:
+
+```bash
+cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "netlist(uint256)(bytes)" 1 --rpc-url https://xlayerrpc.okx.com
+```
+
+```
+0x00000002000002
+```
+
+One NAND record (`00`), with both inputs wired to signal 2, the chip's one input.
+
+## A wallet passed a lesson
+
+Ask the Grader who passed with chip 19, and where that chip stands:
+
+```bash
+cast call 0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D "passedBy(uint256)(address)" 19 --rpc-url https://xlayerrpc.okx.com
+cast call 0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D "statusOf(uint256)(uint8,uint32,uint32)" 19 --rpc-url https://xlayerrpc.okx.com
+```
+
+```
+0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01
+3
+3
+3
+```
+
+The first line is the wallet that made the chip. Status 3 is Passed, with 3 of 3 runs checked.
+
+## The computer runs
+
+Chip 19 is the Sillu-4 computer. Give it one instruction, `LDI 1` (operation 1, number 1, packed as
+`0x09`), from a cleared memory:
+
+```bash
+cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "step(uint256,bytes,bytes)(bytes,bytes)" 19 0x 0x09 --rpc-url https://xlayerrpc.okx.com
+```
+
+```
+0x1100
+0x1100
+```
+
+The first value is the new memory and the second the outputs: program counter 1, accumulator 1,
+carry 0. To run a program, pass each answer's memory back in as the next call's `state`.
+
+## The credential cannot be moved
+
+```bash
+cast call 0x7488BcbFc997737129df58F6A929423df51EE454 "locked(uint256)(bool)" 16 --rpc-url https://xlayerrpc.okx.com
+```
+
+```
+true
+```
+
+## The contracts name each other
+
+```bash
+cast call 0x223A525F6C129A56049e91f1469E41474a0E9528 "grader()(address)" --rpc-url https://xlayerrpc.okx.com
+cast call 0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D "credential()(address)" --rpc-url https://xlayerrpc.okx.com
+```
+
+```
+0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D
+0x7488BcbFc997737129df58F6A929423df51EE454
+```
+
+The Fab sends chips only to that Grader, and that Grader issues only through that Credential.
+
+## Every stored test, on every reference chip
+
+With the repository checked out, one command has X Layer run every stored test of all 16 reference
+chips, then makes sure a wrong chip, a changed answer, a dead endpoint and an empty wallet are each
+reported as what they are:
+
+```bash
+cd packages/web
+npm install
+npm run check:verify
+```
+
+Its output includes these lines, and ends with the last one:
+
+```
+ok   lesson 16 Sillu-4 computer, chip 19: X Layer gives every stored answer: 32 of 32 runs
+ok   an OR gate fails the AND gate's tests: 2 of 4 right
+ok   one changed answer makes exactly one run wrong: 7 of 8 right
+ok   a changed answer in the middle of a run with memory is caught
+ok   the computer, walked beat by beat with X Layer's own memory, gives the stored answers: 16 of 16 beats
+ok   an endpoint that does not answer is an error, not a wrong chip: threw
+ok   a wallet that passed nothing has no chips
+all verify checks pass (chips 4 to 19)
+```
+
+For the reference chips alone it has X Layer run 3,194 beats. It reads only; it costs nothing and
+needs no key.
+
+## What these do not prove
+
+They show that the chips exist, compute what the lessons ask, and were passed by the wallet named.
+They do not show who drew a design, and for the wide lessons they do not show a chip is right on
+every possible input. [What a credential proves](/docs/concepts/what-it-proves) and
+[Grading](/docs/course/grading) set out the limits.

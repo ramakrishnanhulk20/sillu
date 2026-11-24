@@ -1,0 +1,60 @@
+---
+title: Make your first chip
+description: The first lesson from start to finish. It takes a few minutes and you need nothing but a browser.
+---
+
+## What you need
+
+A browser. That is all for the first lessons.
+
+For the paid lessons you need a little OKB on X Layer in the wallet you sign in with: the price of
+the lesson, and a very small amount for gas. Gas for the whole course came to about 0.002 OKB when we
+made the 16 reference chips on X Layer.
+
+<FreePath />
+
+## The first lesson
+
+<ChipFigure lesson={1}>
+  What you are about to make: one NAND gate wired as a NOT gate.
+</ChipFigure>
+
+1. Open [lesson 1](/lessons/1/). A NAND gate, the one part the whole course is built from, sits on
+   the page with two switches and a lamp. Press the switches until you find the one setting that
+   turns the lamp off.
+2. Press **Continue**, answer the one question on the next screen, and continue to the board.
+3. Follow the guide at the top of the board. It tells you what to press next, and the spot to press
+   pulses. You add a NAND gate, then join both of its inputs to the switch and its output to the
+   lamp. You join two things by pressing one and then the other.
+4. Watch the table on the left. It holds the answers the lesson stores on X Layer, and the page runs
+   your design against every row as you build. When every row is right, the guide tells you so.
+5. Press **Sign in to tape it out**. Sign in with email, Google, or a wallet you already have.
+   Signing in with email or Google gives you a wallet in your browser; you do not need to set one up.
+6. Press **Tape it out**. On a free lesson you sign your design and Sillu pays for the chip. On a
+   paid lesson your wallet asks you to confirm the price.
+
+A few seconds later the page shows the result: the number of your chip on the Sillu processor, a link
+to the transaction, and the credential X Layer now holds for you.
+
+## If the chip fails
+
+A failed chip is still made, and it is still yours, but it earns no credential. Change the design
+and tape out again. On a free lesson you have three free tries; after that the lesson costs the same
+as a paid one.
+
+The page tests your design before you spend anything, with the same rows X Layer will use. A chip
+that passes on the page and fails on chain would be a fault in Sillu, and we would want to hear
+about it.
+
+## The lessons after the first
+
+Each lesson needs the one before it: X Layer refuses a chip for lesson 5 from a wallet that has not
+passed lesson 4.
+
+From the 4-bit adder onward, the chips you already passed appear in a toolbox above the board. You
+place them as blocks, so a 4-bit adder is built from your own full adders and not from dozens of
+loose gates. X Layer accepts only your own chips inside your chips. Nobody can pass the last lesson
+by wiring in someone else's computer.
+
+The whole course is on the [lessons page](/lessons/), and the table in [The lessons](/docs/course/lessons)
+shows each one's limits and tests as they stand on chain.

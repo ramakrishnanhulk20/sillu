@@ -1,0 +1,67 @@
+---
+title: Why TapeOut
+description: What TapeOut on X Layer does that nothing else does, and why Sillu could not be built without it.
+---
+
+## The chain runs the chip
+
+On TapeOut a circuit is not a picture of a design or a file of code. Once taped out, X Layer can run
+it: give it inputs and the chain works out the outputs from the stored wiring.
+
+That one fact is what Sillu stands on.
+
+- **Grading needs no grader you have to trust.** The Grader contract asks TapeOut to run your chip
+  and compares the answers with the lesson's stored ones. No person and no server of ours decides
+  whether you passed.
+- **Checking is free and needs nobody's permission.** Running a chip as a read costs nothing. A
+  stranger can re-run any learner's chip years from now, whether or not Sillu's website still exists.
+- **The proof is the thing itself.** A certificate points at work you did somewhere else. Here the
+  chip that passed is the chip anyone can run.
+
+## What breaks anywhere else
+
+| Where the course keeps its results | What a stranger has to take on trust |
+|---|---|
+| The course's own database | That the course is honest, still online, and has not been edited |
+| A certificate file or a badge | That the issuer checked anything, and that the file is real |
+| A code repository | Nothing, but running it takes a toolchain and an afternoon |
+| A token that says "passed" | That whoever issued the token ran the tests |
+| A chip on TapeOut | Nothing. Run it. |
+
+## Reuse is the family tree
+
+TapeOut lets a chip name an earlier chip as one of its parts. Sillu uses that as a record of how a
+learner got here. The computer in the last lesson contains the learner's own ALU, which contains
+their own 4-bit adder, which contains their own full adders. All of it is on chain and all of it can
+be read.
+
+## Sillu's own processor
+
+On TapeOut, chips belong to a processor. Sillu created its own, processor number 417, through a
+contract with no owner. Every Sillu chip lives on it, numbered in the order it was made.
+
+<ContractTable group="tapeout" />
+
+## What TapeOut charges
+
+These are TapeOut's fees, measured on X Layer in November 2026. The Fab pays them: the OKB fee out of
+the lesson price on a paid lesson, and everything else out of a float Sillu keeps in the Fab. A
+learner never has to hold BEM.
+
+| What | Cost |
+|---|---|
+| Buying the parts for one chip | One BEM base unit per part, plus 0.01 BEM per purchase |
+| Taping out one chip | 0.0013 OKB |
+| Running a chip as a read | Nothing |
+| Running a chip from a contract | About 2,350 gas per gate, plus about 43,000 per reused chip inside on a first run |
+
+A chip costs 0.01 BEM and 0.0013 OKB in fees when it burns one kind of part, 0.02 BEM and 0.0013 OKB
+when it burns both, and 0.0013 OKB alone when it is built only from other chips. The 16 reference
+chips of the course cost 0.18 BEM and 0.0208 OKB in fees between them.
+
+## What Sillu depends on
+
+TapeOut's contracts are TapeOut's. Its processor factory can be upgraded by its own multisig, and two
+of its implementations have no published source. Sillu pins how they behave with tests that run
+against X Layer and fail first if anything changes. [Security](/docs/security/overview) lists this
+with the other things Sillu does not control.

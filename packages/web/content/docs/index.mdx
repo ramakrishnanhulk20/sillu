@@ -1,0 +1,54 @@
+---
+title: Overview
+description: Sillu is a course that teaches chip design by having you make real chips. Every lesson ends with a chip on X Layer that anyone can run.
+---
+
+<ChipFigure lesson={16}>
+  The chip the course ends with: a working 4-bit computer, built from the chips of the lessons before it.
+</ChipFigure>
+
+## What Sillu is
+
+Sillu is the Tamil word for chip. It is a course for people who have never designed one.
+
+There are 16 lessons. You start with a single NAND gate and finish with a small computer that runs a
+program. Every lesson ends the same way: your design is taped out on [TapeOut](https://tapeout.net)
+on X Layer as a chip of your own, X Layer runs that chip against the lesson's tests, and the result
+is recorded against your wallet for good.
+
+You do not need a wallet or any coin to start. The first lessons can be taken free, signed in with
+Google or email.
+
+## Why it exists
+
+A line on a CV that says "I can design digital logic" cannot be checked. Someone hiring has to take
+your word, or the word of the course that taught you.
+
+A Sillu chip can be checked by anyone. Paste a wallet address into the [verify page](/verify/) and
+X Layer lists every chip that wallet designed, then runs any of them again while you watch. It takes
+about a second, costs nothing, and needs no wallet and no sign-in.
+
+| | A course certificate | A Sillu chip |
+|---|---|---|
+| Who says you passed | The course | X Layer ran your chip on the lesson's tests |
+| How a stranger checks it | They ask the course, if they bother | They paste your address into a page, or run one command |
+| What is checked | That you finished | That the chip gives the right answers, again, right now |
+| Can it be handed to someone else | A PDF can be edited or shared | The credential cannot be moved to another wallet |
+| What about copying | Nobody can tell | A design identical to an earlier one is marked as the same design |
+
+## What a lesson looks like
+
+1. You play with a finished version of the chip and answer one question about it.
+2. You build it on a board from gates, and from the chips you made in earlier lessons.
+3. The page runs the lesson's tests in your browser, so you know it works before you spend anything.
+4. You tape it out. X Layer makes the chip, runs the same tests itself, and records the pass.
+
+By lesson 16 the board holds your own adder, your own register and your own counter, wired into a
+computer. Every part of it is a chip you made.
+
+## Where to go next
+
+- [Make your first chip](/docs/start/quick-start): the first lesson, step by step.
+- [Check someone's chips](/docs/start/verify-a-chip): the verify page, and the same check from a terminal.
+- [How it works](/docs/concepts/how-it-works): what happens between your board and X Layer.
+- [Contracts and addresses](/docs/developers/contracts): everything Sillu runs on, with source.

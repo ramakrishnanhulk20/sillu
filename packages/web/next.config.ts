@@ -1,3 +1,4 @@
+import { createMDX } from "fumadocs-mdx/next";
 import type { NextConfig } from "next";
 
 // The site is published as plain files (TapeOut's DeWEB serves files, not a server), so every page
@@ -18,4 +19,8 @@ const config: NextConfig = {
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
 };
 
-export default config;
+// The docs are MDX files in content/docs, compiled with the rest of the site. Only the one module
+// that names that folder is read for it.
+const withDocs = createMDX({ macro: { include: ["**/docs-source.ts"] } });
+
+export default withDocs(config);

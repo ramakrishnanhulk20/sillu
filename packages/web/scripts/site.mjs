@@ -43,6 +43,9 @@ if (has("--serve-only")) {
     env: { ...process.env, NEXT_DIST_DIR: folder, ...(fork ? forkEnv : {}) },
   });
   if (built.status !== 0) process.exit(built.status ?? 1);
+  // The files a page's links pre-load, written again under the names a browser asks for.
+  const flat = spawnSync(process.execPath, [join(web, "scripts/flatten-segments.mjs"), out], { cwd: web, stdio: "inherit" });
+  if (flat.status !== 0) process.exit(flat.status ?? 1);
   // A server already running on the port reads the folder afresh on every request, so it serves the
   // new build at once and needs no restart.
   if (has("--build-only")) process.exit(0);

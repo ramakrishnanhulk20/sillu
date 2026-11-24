@@ -3,3 +3,6 @@ next-env.d.ts
 .next-fork/
 .fork-logs/
 .next-site/
+
+# Written by the docs compiler on every build.
+.source/

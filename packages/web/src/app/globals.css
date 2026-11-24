@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
 
 @theme {
   --color-ink: #000000;
@@ -3026,4 +3028,376 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   .verify-summary {
     animation: fade 200ms ease-out both;
   }
+}
+
+/* The docs (/docs). The layout, sidebar, search and page list come from Fumadocs; every colour it
+   draws with is one of the site's own, so the docs read as the same product. The site has a single
+   colour scheme, set on <html class="dark">. */
+:root.dark,
+.dark #nd-sidebar {
+  --color-fd-background: var(--color-ink);
+  --color-fd-foreground: var(--color-text);
+  --color-fd-muted: var(--color-ink-2);
+  --color-fd-muted-foreground: var(--color-text-2);
+  --color-fd-popover: var(--color-ink-3);
+  --color-fd-popover-foreground: var(--color-text);
+  --color-fd-card: var(--color-ink-2);
+  --color-fd-card-foreground: var(--color-text);
+  --color-fd-border: var(--color-line);
+  --color-fd-primary: var(--color-copper-hi);
+  --color-fd-primary-foreground: #000;
+  --color-fd-secondary: var(--color-ink-3);
+  --color-fd-secondary-foreground: var(--color-text);
+  --color-fd-accent: rgba(217, 130, 43, 0.14);
+  --color-fd-accent-foreground: var(--color-text);
+  --color-fd-ring: var(--color-copper);
+  --color-fd-overlay: rgba(0, 0, 0, 0.7);
+}
+
+.docs-brand {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.docs-brand-tag {
+  margin-left: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-copper-hi);
+}
+
+/* A docs page: the site's display type for headings, mono for code and labels, and one accent. */
+.docs article h1 {
+  font-size: clamp(2.25rem, 4.4vw, 3.5rem);
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+}
+
+.docs .prose {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.docs .prose :is(h2, h3) {
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
+.docs .prose h2 {
+  font-size: 1.75rem;
+  margin-top: 2.4em;
+}
+
+.docs .prose a {
+  color: var(--color-copper-hi);
+  text-decoration-color: var(--color-copper-lo);
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 150ms ease-out;
+}
+
+.docs .prose a:hover {
+  text-decoration-color: var(--color-copper-hi);
+}
+
+.docs .prose :is(code, pre) {
+  font-family: var(--font-mono);
+}
+
+.docs .prose :not(pre) > code {
+  word-break: break-word;
+}
+
+.docs .prose table {
+  font-size: 0.9375rem;
+}
+
+.docs .prose th {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+}
+
+/* Diagrams are drawn at build time by pele; these map its colours onto the site's. */
+.pele {
+  --pele-font: var(--font-display);
+  --pele-font-mono: var(--font-mono);
+  --pele-bg: var(--color-ink-2);
+  --pele-fg: var(--color-text);
+  --pele-muted: var(--color-text-2);
+  --pele-line: var(--color-copper);
+  --pele-surface: var(--color-ink-3);
+  --pele-surface-alt: #1c1c1f;
+  --pele-border: var(--color-copper-lo);
+  --pele-accent: var(--color-copper-hi);
+  --pele-radius: 6px;
+}
+
+.docs-diagram {
+  margin: 1.75rem 0;
+  padding: 20px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-ink-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3e transparent;
+}
+
+/* The renderer writes max-width: 100% on its drawing, which would shrink a wide one until its
+   labels cannot be read. It keeps its size here and the box scrolls instead. */
+.docs-diagram svg {
+  display: block;
+  margin: 0 auto;
+  max-width: none !important;
+}
+
+.docs-diagram-source {
+  margin: 1.75rem 0;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-x: auto;
+}
+
+/* Pieces the docs pages use: a line read live from X Layer, a chip drawn as a figure, and tables. */
+.docs-live {
+  margin: 1.5rem 0;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line);
+  border-left: 3px solid var(--color-copper-lo);
+  border-radius: 8px;
+  background: var(--color-ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+.docs-live.is-open {
+  border-left-color: var(--color-copper);
+  color: var(--color-text);
+}
+
+.docs-live-tag {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-copper-hi);
+}
+
+.docs-chip {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  align-items: center;
+  gap: 28px;
+  margin: 2rem 0;
+  padding: 20px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-ink-2);
+}
+
+.docs-chip-die {
+  width: 168px;
+  aspect-ratio: 1;
+}
+
+.docs-chip .mini-die-slab {
+  stroke: var(--color-copper-lo);
+}
+
+.docs-chip figcaption {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+.docs-chip-id {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-copper-hi);
+}
+
+.docs-chip-name {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+.docs .prose .docs-contracts code {
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+.docs .prose .docs-source-link {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.docs-lessons table {
+  font-size: 0.875rem;
+}
+
+@media (max-width: 640px) {
+  .docs-chip {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px;
+  }
+
+  .docs-chip-die {
+    width: 96px;
+  }
+
+  .docs-chip-name {
+    font-size: 1.25rem;
+  }
+}
+
+/* The footer: where to go, where the proof is, and the name once more, as large as the page. */
+.footer {
+  position: relative;
+  padding: 72px 4vw 28px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-ink);
+  overflow: hidden;
+}
+
+.footer-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
+  gap: 6vw;
+}
+
+.footer-about p {
+  margin: 18px 0 22px;
+  max-width: 34ch;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+.footer-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.footer-cols h2 {
+  margin-bottom: 12px;
+  color: var(--color-text-3);
+}
+
+.footer-cols a {
+  display: block;
+  width: fit-content;
+  padding: 7px 0;
+  color: var(--color-text);
+  background: linear-gradient(var(--color-copper-hi), var(--color-copper-hi)) left calc(100% - 4px) / 0 1px no-repeat;
+  transition:
+    color 200ms ease-out,
+    background-size 260ms var(--ease-rise);
+}
+
+.footer-cols a:hover {
+  color: var(--color-copper-hi);
+  background-size: 100% 1px;
+}
+
+.footer-word {
+  margin: 64px 0 0 -0.05em;
+  font-size: clamp(6rem, 42vw, 42rem);
+  font-weight: 700;
+  font-stretch: 125%;
+  line-height: 0.74;
+  letter-spacing: -0.05em;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--color-copper-lo);
+  user-select: none;
+  transition: -webkit-text-stroke-color 600ms ease-out;
+}
+
+.footer:hover .footer-word {
+  -webkit-text-stroke-color: var(--color-copper);
+}
+
+.footer-base {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 28px;
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text-3);
+}
+
+.footer-base a {
+  transition: color 150ms ease-out;
+}
+
+.footer-base a:hover {
+  color: var(--color-text);
+}
+
+/* The lessons and verify pages end in the footer, so they give up their own bottom space to it. */
+.course {
+  padding-bottom: 96px;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .footer-word {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+  }
+}
+
+@media (max-width: 760px) {
+  .footer {
+    padding: 56px 20px 24px;
+  }
+
+  .footer-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .footer-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .footer-word {
+    margin-top: 48px;
+  }
+}
+
+.docs .prose > :first-child {
+  margin-top: 0;
 }

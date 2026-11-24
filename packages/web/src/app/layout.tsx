@@ -23,7 +23,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="en"
       data-lang="en"
-      className={`${anekLatin.variable} ${plexMono.variable} ${notoSansSC.variable}`}
+      className={`dark ${anekLatin.variable} ${plexMono.variable} ${notoSansSC.variable}`}
       suppressHydrationWarning
     >
       <head>

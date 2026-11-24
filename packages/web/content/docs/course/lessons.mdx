@@ -1,0 +1,55 @@
+---
+title: The lessons
+description: The 16 lessons as they stand on X Layer now, with each one's tests and limits.
+---
+
+## The course in four parts
+
+1. **Gates** (lessons 1 to 5). NOT, AND, OR, XOR and a multiplexer, all made from NAND gates.
+2. **Numbers** (lessons 6 to 10). A half adder, a full adder, a 4-bit adder, an incrementer and a
+   chip that spots zero.
+3. **Orders and memory** (lessons 11 to 14). A decoder that reads an instruction, then a memory bit,
+   a 4-bit register and a counter.
+4. **The computer** (lessons 15 and 16). An ALU, and the Sillu-4: a 4-bit computer with a program
+   counter, an accumulator and a carry flag, which reads one instruction each beat.
+
+Each lesson needs the one before it.
+
+## The lessons on chain
+
+<LessonTable />
+
+How to read the table:
+
+- **Pins** are the chip's inputs and outputs. A chip with the wrong number of either is refused.
+- **Tests** are the rows a chip must answer correctly. "All" means every stored row is tried inside
+  the tape-out. "By block hash" means part of the sample is drawn after the chip is made.
+- **Most parts** is how many NAND gates and memory bits the chip itself may burn. **Most gates** and
+  **memory bits** count everything, through the chips inside it. **Reused chips** is how many of your
+  earlier chips it may contain, at every depth. A limit of 0 reused chips means the lesson must be
+  built from gates alone.
+- **Price** is what your wallet pays the Fab to make one chip. "Or free" means the lesson is marked
+  free; whether the free path is open today is shown below.
+
+<FreePath />
+
+## The Sillu-4 computer
+
+<ChipFigure lesson={16}>
+  The reference chip for the last lesson. Its nine blocks are the earlier chips it is built from.
+</ChipFigure>
+
+The last chip has 7 input pins and 9 output pins. Each beat it reads one instruction: a 3-bit
+operation and a 4-bit number. Its outputs are the program counter (4 bits), the accumulator (4 bits)
+and a carry flag.
+
+The lesson stores 32 programs of 16 instructions each. A chip is checked on three of them: two
+chosen ones, which between them run every operation and take and skip each kind of jump, and one of
+the other 30, drawn by block hash.
+
+## Lesson numbers
+
+The table numbers lessons by their place in the course, 1 to 16. In the LessonBook contract their
+ids are 1 to 11 and 17 to 21: lessons 12 to 16 there were retired on 23 November 2026 and added
+again with stronger tests. If you read the contracts directly, use the ids. [Contracts and
+addresses](/docs/developers/contracts) explains the revision.

@@ -1,0 +1,5 @@
+{
+  "title": "Developers",
+  "defaultOpen": true,
+  "pages": ["architecture", "contracts", "reference", "read-a-pass", "prove-it"]
+}

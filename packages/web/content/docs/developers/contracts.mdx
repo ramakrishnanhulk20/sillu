@@ -1,0 +1,65 @@
+---
+title: Contracts and addresses
+description: Every contract Sillu runs on, on X Layer mainnet, with its source and what can still be changed.
+---
+
+## Sillu's contracts
+
+All on X Layer mainnet, chain id 196. Each address links to the explorer; **source** opens the
+verified source on Sourcify, where all seven are an exact match.
+
+<ContractTable group="sillu" />
+
+The course went live on 16 November 2026. Every transaction of the deploys, the seeding of the
+lessons and the later revision is listed in `packages/contracts/deployments/xlayer-mainnet.json` in
+the repository.
+
+## TapeOut's contracts
+
+These belong to TapeOut. Sillu calls them and does not control them.
+
+<ContractTable group="tapeout" />
+
+## Who can change what
+
+| Thing | Who | Limits |
+|---|---|---|
+| Add a lesson, retire a lesson | The operator | A lesson can never be edited. A retired lesson takes no new chip; its passes stand. |
+| Lesson prices, which lessons are free, the daily cap on free chips | The operator | Read live by the site; see [The lessons](/docs/course/lessons). |
+| The relay's address, a ceiling on one chip's BEM cost | The operator | The relay can only submit a design the learner signed. |
+| Pause and unpause the Fab | The operator | Pausing stops new chips. It changes no result. |
+| Withdraw income and float | The operator | Only to the one payout address fixed at deploy. |
+| Who made a chip | Nobody | Written once by the Fab when the chip is made. |
+| A grading result, a credential | Nobody | No function changes, moves or revokes either. |
+| The contracts' code | Nobody | None is upgradeable. |
+
+The operator and the payout address are the same wallet,
+`0x96E854aBDdc5C618ca843956d1303017b586aB75`.
+
+## The revision of 23 November 2026
+
+A lesson cannot be edited, so fixing one means replacing it. When a chip with no memory was shown to
+pass the memory-bit lesson by replaying its single stored run, the last five lessons were retired
+and added again as lessons 17 to 21, with 32 stored runs each for the memory lessons and runs drawn
+by block hash. Lessons 15 and 16 were re-added unchanged, because each lesson requires the one
+before it.
+
+It was done by `CourseRevision`, a contract that can do one thing once. It had committed to the five
+new lessons by hash when it was deployed. After the operator offered it the LessonBook and the Fab,
+anyone could send it those lessons, and in that one transaction it took both contracts, added the
+lessons, priced them, retired the old five, handed both contracts back and read every change back.
+It has no other function that writes, and it holds no money.
+
+Chips that passed a retired lesson keep their result and their credential. The [verify page](/verify/)
+shows them as passes of an earlier edition.
+
+## Check an address yourself
+
+Ask the Fab which Grader it sends chips to, and the Grader which Credential it issues through:
+
+```bash
+cast call 0x223A525F6C129A56049e91f1469E41474a0E9528 "grader()(address)" --rpc-url https://xlayerrpc.okx.com
+cast call 0xA31268555BF9da44d6efe5F812a2B4A21C48eD9D "credential()(address)" --rpc-url https://xlayerrpc.okx.com
+```
+
+The answers are the Grader's and the Credential's addresses from the table above.

@@ -1,0 +1,49 @@
+---
+title: What a credential proves
+description: Exactly what a Sillu pass says, and what it does not say.
+---
+
+## What it says
+
+A credential says three things.
+
+1. This wallet taped out this chip through Sillu's Fab.
+2. The chip passed this lesson's tests, on these runs, at this block.
+3. Every chip built into it is one this same wallet passed a lesson with.
+
+Anyone can run the chip again, free, and get the same answers. The [verify page](/verify/) does it
+for you; [Prove it yourself](/docs/developers/prove-it) does it from a terminal.
+
+## What it does not say
+
+**It does not say who drew the design.** Every netlist on TapeOut is public, so a design can be
+copied. Sillu does not hide that. The Grader records the first chip of each distinct design in a
+lesson, and a later identical one is marked "same design as" the earlier chip, in its pass record
+and in its credential.
+
+The marker compares designs, not ids. Two makers who wire the same thing out of their own reused
+chips are seen as one design. A design changed by one gate is a new design, and so is one with a
+gate's two inputs swapped. It works per lesson.
+
+A copy still passes and still earns a credential, with the mark on it. It never holds a lesson's
+record for the smallest chip. In the first lessons the mark means little: there is one obvious way
+to make a NOT gate from a NAND, and everyone finds it.
+
+**It does not say the person behind the wallet did the work alone.** No course can.
+
+**For the wide lessons, it does not say the chip is right on every possible input.** Those lessons
+test a sample. [Grading](/docs/course/grading) gives the numbers for each: how many tests run, and
+how likely a slightly wrong chip is to slip through.
+
+## What cannot be changed afterwards
+
+- A result the Grader has written stays. There is no function to change or remove it.
+- A credential cannot be moved, approved for transfer or revoked.
+- A lesson cannot be edited. It can be retired and a new one added beside it, and passes of the
+  retired lesson keep their result and their credential.
+- None of Sillu's contracts can be upgraded.
+
+That last point has a cost, and it has already been paid once. In November 2026 a chip with no memory
+was shown to pass the memory-bit lesson by replaying the lesson's single stored run. The lesson could
+not be patched, so the last five lessons were retired and added again with stronger tests. The old
+passes stand, marked as passes of the earlier edition.
