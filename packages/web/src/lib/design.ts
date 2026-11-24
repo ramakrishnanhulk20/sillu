@@ -211,3 +211,33 @@ export function fromNetlist(netlist: string, nIn: number, nOut: number): Design 
   const outs = Array.from({ length: nOut }, (_, k) => of(signalCount - nOut + k));
   return { nIn, nOut, nodes, outs };
 }
+
+/**
+ * The same chip without the pairs of gates that only carry a signal to an output. TapeOut wants a
+ * chip's outputs to be its last signals, so a netlist read back from the chain shows such pairs as
+ * parts. In a drawing a learner builds from they are noise: an output is joined straight to what it
+ * shows, and the compiler puts the pair back where it is needed.
+ */
+export function withoutBuffers(design: Design): Design {
+  const nodes = design.nodes.map((n) => ({ ...n, ins: [...n.ins] }) as DesignNode);
+  const outs = [...design.outs];
+  const same = (a: Source | null, b: Source | null) => JSON.stringify(a) === JSON.stringify(b);
+  const reads = (id: string) => nodes.filter((n) => n.ins.some((s) => s !== null && s.from === "node" && s.id === id)).length;
+  for (;;) {
+    const last = nodes.find((y) => {
+      if (y.kind !== "nand" || !same(y.ins[0], y.ins[1]) || reads(y.id) > 0) return false;
+      const from = y.ins[0];
+      if (from === null || from === undefined || from.from !== "node") return false;
+      const x = nodes.find((n) => n.id === from.id);
+      return x !== undefined && x.kind === "nand" && same(x.ins[0], x.ins[1]) && x.ins[0] !== null && reads(x.id) === 1 && !outs.some((o) => o !== null && o.from === "node" && o.id === x.id);
+    });
+    if (last === undefined) return { nIn: design.nIn, nOut: design.nOut, nodes, outs };
+    const first = nodes.find((n) => n.id === (last.ins[0] as { id: string }).id)!;
+    const shown = first.ins[0]!;
+    outs.forEach((o, k) => {
+      if (o !== null && o.from === "node" && o.id === last.id) outs[k] = shown;
+    });
+    nodes.splice(nodes.indexOf(last), 1);
+    nodes.splice(nodes.indexOf(first), 1);
+  }
+}

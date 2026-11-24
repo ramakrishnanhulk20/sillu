@@ -9,6 +9,7 @@ export type Armed = { end: "source"; source: Source } | { end: "target"; target:
 export type Spot =
   | { kind: "add" }
   | { kind: "add-latch" }
+  | { kind: "add-block"; chipId: number }
   | { kind: "reset" }
   | { kind: "source"; source: Source }
   | { kind: "target"; target: Target }
@@ -40,8 +41,8 @@ export interface CoachInput {
   tried: boolean;
   /** True when the chip is wrong on every row and each answer is the exact opposite of the one wanted. */
   inverted?: boolean;
-  /** Set when the learner asked to be shown the steps: a design known to pass, and the pins' names. */
-  walk?: { target: Design; ins: string[]; outs: string[] };
+  /** Set when the learner asked to be shown the steps: a design known to pass, the pins' names, and the chips it reuses. */
+  walk?: { target: Design; ins: string[]; outs: string[]; blocks?: BlockNames };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -163,7 +164,7 @@ export function nextStep(input: CoachInput): Step {
     if (walked !== null) return walked;
   }
   if (input.walk !== undefined) {
-    const walked = walkToward(input.design, input.armed, input.walk.target, input.walk.ins, input.walk.outs);
+    const walked = walkToward(input.design, input.armed, input.walk.target, input.walk.ins, input.walk.outs, input.walk.blocks);
     if (walked !== null) return walked;
   }
   const { design, armed } = input;
@@ -233,10 +234,17 @@ export function nextStep(input: CoachInput): Step {
   return { done: true, say: { en: "Every row is right. Your chip does the job. Scroll down and tape it out.", zh: "每一行都答对了。你的芯片完成了任务。往下滚动，把它流片上链。" }, spots: [] };
 }
 
-/** Whether the page can walk a learner to this design: it may use only what the editor offers today. */
-export function canWalk(target: Design): boolean {
-  const plain = (s: Source | null) => s !== null && (s.from === "input" || s.from === "node");
-  return target.nodes.length > 0 && target.nodes.every((n) => n.kind !== "ref" && n.ins.every(plain)) && target.outs.every(plain);
+/** What a reused chip is called and what its pins are called, so a step can name them. */
+export type BlockNames = (chipId: number) => { name: string; ins: string[]; outs: string[] } | undefined;
+
+/**
+ * Whether the page can walk a learner to this design: every wire must start at a switch or a part,
+ * or at the fixed 0 or 1 when the board offers those. A design that reuses chips can be walked when
+ * the caller can name those chips.
+ */
+export function canWalk(target: Design, blocks?: BlockNames, constants = false): boolean {
+  const plain = (s: Source | null) => s !== null && (s.from === "input" || s.from === "node" || constants);
+  return target.nodes.length > 0 && target.nodes.every((n) => (n.kind !== "ref" || blocks?.(n.chipId) !== undefined) && n.ins.every(plain)) && target.outs.every(plain);
 }
 
 /**
@@ -246,17 +254,27 @@ export function canWalk(target: Design): boolean {
  * Returns null once the board is the target, and asks for a fresh start when the board has parts
  * the target has no use for.
  */
-export function walkToward(design: Design, armed: Armed, target: Design, ins: string[], outs: string[]): Step | null {
-  const fits = design.nodes.length <= target.nodes.length && design.nodes.every((n, i) => n.kind === target.nodes[i]!.kind);
+export function walkToward(design: Design, armed: Armed, target: Design, ins: string[], outs: string[], blocks?: BlockNames): Step | null {
+  const alike = (a: Design["nodes"][number], b: Design["nodes"][number]) => a.kind === b.kind && (a.kind !== "ref" || (b.kind === "ref" && a.chipId === b.chipId));
+  const fits = design.nodes.length <= target.nodes.length && design.nodes.every((n, i) => alike(n, target.nodes[i]!));
   if (!fits) {
     return {
-      say: { en: "This board has parts the steps do not use. Press Start over, and the steps begin from an empty board.", zh: "板上有这些步骤用不到的零件。点“重新开始”，步骤会从空板开始。" },
+      say: { en: "This board has parts the steps do not use. Press Start over, and the steps begin again from there.", zh: "板上有这些步骤用不到的零件。点“重新开始”，步骤会从那里重新开始。" },
       spots: [{ kind: "reset" }],
     };
   }
 
   const place = new Map(target.nodes.map((n, i) => [n.id, i]));
-  const part = (i: number): Words => (target.nodes[i]!.kind === "latch" ? { en: `latch ${i + 1}`, zh: `锁存器 ${i + 1}` } : { en: `gate ${i + 1}`, zh: `门 ${i + 1}` });
+  const called = (i: number) => {
+    const n = target.nodes[i]!;
+    return n.kind === "ref" ? blocks?.(n.chipId) : undefined;
+  };
+  const part = (i: number): Words => {
+    const kind = target.nodes[i]!.kind;
+    if (kind === "latch") return { en: `latch ${i + 1}`, zh: `锁存器 ${i + 1}` };
+    if (kind === "ref") return { en: `block ${i + 1}`, zh: `方块 ${i + 1}` };
+    return { en: `gate ${i + 1}`, zh: `门 ${i + 1}` };
+  };
   /** A source of the target as a source on the board, or undefined while the part it comes from is not there yet. */
   const here = (s: Source | null): Source | undefined => {
     if (s === null || s.from !== "node") return s ?? undefined;
@@ -266,15 +284,24 @@ export function walkToward(design: Design, armed: Armed, target: Design, ins: st
   const what = (s: Source | null): Words => {
     if (s !== null && s.from === "input") return { en: ins[s.index] ?? "an input", zh: ins[s.index] ?? "某个输入" };
     if (s !== null && s.from === "node") {
-      const name = part(place.get(s.id)!);
-      return { en: `${name.en}'s answer`, zh: `${name.zh}的输出` };
+      const i = place.get(s.id)!;
+      const name = part(i);
+      const pin = called(i)?.outs[s.port];
+      return pin === undefined ? { en: `${name.en}'s answer`, zh: `${name.zh}的输出` } : { en: `${name.en}'s ${pin}`, zh: `${name.zh}的 ${pin}` };
     }
+    if (s !== null && s.from === "low") return { en: "a fixed 0", zh: "固定的 0" };
+    if (s !== null && s.from === "high") return { en: "a fixed 1", zh: "固定的 1" };
     return { en: "a signal", zh: "某个信号" };
   };
   const whereFrom = (s: Source | null): Words => {
     if (s !== null && s.from === "input") return { en: `beside switch ${ins[s.index]}`, zh: `开关 ${ins[s.index]} 旁边的` };
-    const name = part(place.get((s as { id: string }).id)!);
-    return { en: `on the right of ${name.en}`, zh: `${name.zh}右侧的` };
+    if (s !== null && s.from === "low") return { en: "beside the fixed 0", zh: "固定的 0 旁边的" };
+    if (s !== null && s.from === "high") return { en: "beside the fixed 1", zh: "固定的 1 旁边的" };
+    const from = s as { id: string; port: number };
+    const i = place.get(from.id)!;
+    const name = part(i);
+    const pin = called(i)?.outs[from.port];
+    return pin === undefined ? { en: `on the right of ${name.en}`, zh: `${name.zh}右侧的` } : { en: `marked ${pin} on the right of ${name.en}`, zh: `${name.zh}右侧标着 ${pin} 的` };
   };
 
   const wires = target.nodes.reduce((sum, n) => sum + n.ins.length, 0) + target.outs.length;
@@ -310,16 +337,20 @@ export function walkToward(design: Design, armed: Armed, target: Design, ins: st
 
   for (const [i, n] of design.nodes.entries()) {
     const name = part(i);
+    const pins = called(i);
     for (const [p, has] of n.ins.entries()) {
       const from = target.nodes[i]!.ins[p]!;
       const want = here(from);
       if (want === undefined || same(has, want)) continue;
+      const pin = pins?.ins[p];
       const ring: Words =
-        n.kind === "latch"
-          ? { en: `the ring on the left of ${name.en}`, zh: `${name.zh}左侧的圆环` }
-          : p === 0
-            ? { en: `the top ring on the left of ${name.en}`, zh: `${name.zh}左侧上面的圆环` }
-            : { en: `the bottom ring on the left of ${name.en}`, zh: `${name.zh}左侧下面的圆环` };
+        pin !== undefined
+          ? { en: `the ring marked ${pin} on the left of ${name.en}`, zh: `${name.zh}左侧标着 ${pin} 的圆环` }
+          : n.kind === "latch"
+            ? { en: `the ring on the left of ${name.en}`, zh: `${name.zh}左侧的圆环` }
+            : p === 0
+              ? { en: `the top ring on the left of ${name.en}`, zh: `${name.zh}左侧上面的圆环` }
+              : { en: `the bottom ring on the left of ${name.en}`, zh: `${name.zh}左侧下面的圆环` };
       return wire(want, from, { node: n.id, port: p }, { en: `into ${name.en}`, zh: `进${name.zh}` }, ring, has !== null);
     }
   }
@@ -329,6 +360,16 @@ export function walkToward(design: Design, armed: Armed, target: Design, ins: st
     const next = target.nodes[i]!;
     const name = part(i);
     if (armed !== null) return letGo;
+    if (next.kind === "ref") {
+      const chip = called(i)!;
+      return {
+        step,
+        of,
+        say: { en: `Press Add ${chip.name}. This will be ${name.en}.`, zh: `点“添加${chip.name}”。它将是${name.zh}。` },
+        why: { en: `It is the ${chip.name} you made in an earlier lesson, used here as one part.`, zh: `它就是你在前面的课里做的${chip.name}，在这里当作一个零件来用。` },
+        spots: [{ kind: "add-block", chipId: next.chipId }],
+      };
+    }
     if (next.kind === "latch") {
       return {
         step,
