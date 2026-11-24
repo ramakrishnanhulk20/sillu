@@ -99,10 +99,10 @@ const read = async (to, abi, functionName, args = []) => rpc("eth_call", [{ to, 
 
 if (await answers()) fail("something already answers on port 8547; stop it first");
 
-// On Windows the node runs from a copy of anvil under a name of its own. The fork has been ended
-// from outside (exit code 1, nothing in its logs) seconds after another chain project on the same
-// machine began its own tests. Whether that project ends anvil.exe by name is not established; a
-// name of its own keeps the fork clear of any clean-up that does.
+// On Windows the node runs from a copy of anvil under a name of its own. Another chain project on
+// the same machine ends every anvil.exe when its tests start: the fork went down that way (exit
+// code 1, nothing in its logs), and later so did a decoy named anvil.exe left running beside the
+// renamed fork, which stayed up.
 function ownCopy() {
   if (process.platform !== "win32") return ANVIL;
   let source = ANVIL;
@@ -122,9 +122,10 @@ function ownCopy() {
 }
 
 // --prune-history: left to itself anvil keeps the chain's state as it stood at every block. With a
-// block a second that was 45 MB a minute on this fork, measured; with the last 64 states kept it
-// held 135 MB after half an hour and had stopped growing. The page, the relay and the checks only
-// ever ask about the latest block.
+// block a second that was 45 MB a minute on this fork, measured. With the last 64 states kept it
+// still grows, in steps, about 0.2 GB an hour (270 MB after 68 minutes): fine for a day's work,
+// not for leaving up all week. The page, the relay and the checks only ever ask about the latest
+// block.
 const anvil = spawn(
   ownCopy(),
   ["--fork-url", UPSTREAM, "--port", "8547", "--chain-id", "196", "--block-time", "1", "--mixed-mining", "--mnemonic-random", "--retries", "10", "--fork-retry-backoff", "1000", "--compute-units-per-second", "150", "--prune-history", "64"],
