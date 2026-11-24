@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Sillu">
+  <rect width="256" height="256" fill="#000000"/>
+  <g transform="translate(48 48) scale(8)" fill="none" stroke="#d9822b" stroke-width="1.5">
+    <rect x="4.75" y="4.75" width="10.5" height="10.5" rx="1.5"/>
+    <path d="M10 1v3M10 16v3M1 10h3M16 10h3" stroke-linecap="round"/>
+  </g>
+</svg>
