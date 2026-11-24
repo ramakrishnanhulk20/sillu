@@ -188,5 +188,5 @@ console.log(`READY
   sign-in     ${standIn === null ? "genuine Privy tokens" : `stand-in tokens from http://127.0.0.1:${TOKENS_PORT}/tokens?address=...`}
   Fab         free cap 1000 a day, OKB float ${okbFloat}, BEM float ${bemFloat}
   test wallet ${accounts[0]}  (the node holds its key; ${accounts.length} such accounts, 10,000 OKB each)
-  site        npm run fork:site, then ${SITE}/lab/lesson/
+  site        npm run fork:site, then ${SITE}/lessons/
 Stop with Ctrl+C.`);

@@ -37,6 +37,10 @@ export const PRIVY_APP_ID = set(env.privy) ? env.privy : "cmwixqnlr01ye0hlesc0sx
 export const FORK_WALLET: { rpc: string; tokensUrl: string | null } | null =
   env.forkWallet === "1" && set(env.rpc) && loopback(env.rpc) ? { rpc: env.rpc, tokensUrl: set(env.forkTokens) && loopback(env.forkTokens) ? env.forkTokens : null } : null;
 
+/** Where a lesson lives on the site, by its place in the course. */
+export const lessonPath = (place: number) => `/lessons/${place}/`;
+export const COURSE_PATH = "/lessons/";
+
 export const EXPLORER = "https://www.oklink.com/xlayer";
 export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
 export const addressUrl = (address: string) => `${EXPLORER}/address/${address}`;

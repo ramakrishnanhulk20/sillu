@@ -14,6 +14,7 @@ import { compile, fromNetlist, withoutBuffers, type Design, type Source } from "
 import { layoutDesign, type EditorLayout, type LaidNode, type Port, type Target } from "@/lib/editor-layout.ts";
 import { framesFor } from "@/lib/lesson-frames.ts";
 import { LESSON_TEXT, pinNames } from "@/lib/lesson-text.ts";
+import { COURSE_PATH, FORK_WALLET, lessonPath } from "@/lib/site.ts";
 import { loadOwnChips, NO_CHIPS, weigh, type OwnChip, type OwnChips } from "@/lib/own-chips.ts";
 import { Simulator, type SimSource } from "@/lib/sim.ts";
 
@@ -147,9 +148,8 @@ function PortDot({ at, className, label, onPress, reach = REACH }: { at: Port; c
   );
 }
 
-export function LessonScreen() {
+export function LessonScreen({ place }: { place: number }) {
   const [course, setCourse] = useState<CourseLesson[] | "failed" | null>(null);
-  const [place, setPlace] = useState(1);
   const [rows, setRows] = useState<Uint8Array | null>(null);
   const [design, setDesign] = useState<Design | null>(null);
   const [inputs, setInputs] = useState<number[]>([]);
@@ -161,6 +161,8 @@ export function LessonScreen() {
   const [hinted, setHinted] = useState(false);
   const [steps, setSteps] = useState(false);
   const [at, setAt] = useState(0);
+  const [carry, setCarry] = useState("");
+  const hrefTo = (to: number) => `${lessonPath(to)}${carry}`;
   const { learner, signIn, ready: signInReady } = useLearner();
   const [own, setOwn] = useState<OwnChips>(NO_CHIPS);
   const [pointer, setPointer] = useState<Port | null>(null);
@@ -169,8 +171,9 @@ export function LessonScreen() {
   const revealed = useRef("");
 
   useEffect(() => {
-    const asked = Number(new URLSearchParams(window.location.search).get("n") ?? "1");
-    if (Number.isInteger(asked) && asked >= 1) setPlace(asked);
+    // On the fork site a test account can be named in the address; links between lessons keep it.
+    const wallet = FORK_WALLET === null ? null : new URLSearchParams(window.location.search).get("wallet");
+    if (wallet !== null && /^[0-9]+$/.test(wallet)) setCarry(`?wallet=${wallet}`);
     loadCourse().then(setCourse, () => setCourse("failed"));
   }, []);
 
@@ -465,13 +468,16 @@ export function LessonScreen() {
           <T en={`Lesson ${lesson.place} of ${course.length}`} zh={`第 ${lesson.place} 课，共 ${course.length} 课`} />
         </p>
         <nav className="lesson-nav label" aria-label="Lessons">
+          <a className="navlink" href={`${COURSE_PATH}${carry}`}>
+            <T en="All lessons" zh="全部课程" />
+          </a>
           {previous ? (
-            <a className="navlink" href={`?n=${previous.place}`}>
+            <a className="navlink" href={hrefTo(previous.place)}>
               <T en={`Back: ${previous.name}`} zh={`上一课：${previous.name}`} />
             </a>
           ) : null}
           {following ? (
-            <a className="navlink" href={`?n=${following.place}`}>
+            <a className="navlink" href={hrefTo(following.place)}>
               <T en={`Next: ${following.name}`} zh={`下一课：${following.name}`} />
             </a>
           ) : null}
@@ -947,6 +953,7 @@ export function LessonScreen() {
             <TapeOut
               lesson={lesson}
               course={course}
+              hrefTo={hrefTo}
               netlist={compiled.ok && allRight && !overParts && !overBytes && !overReuse && !overGates && !overMemory ? compiled.netlist : null}
               blocked={
                 allRight && (overReuse || overGates || overMemory)

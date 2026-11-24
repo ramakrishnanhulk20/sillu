@@ -56,7 +56,7 @@ const STAGE_TEXT: Record<Path, Record<Stage, Words>> = {
  * credential. Free where the lesson is free and tries are left, through the relay; otherwise paid from
  * the learner's own wallet. Nothing is sent until the design has passed every stored test in the browser.
  */
-export function TapeOut({ lesson, course, netlist, blocked }: { lesson: CourseLesson; course: CourseLesson[]; netlist: Hex | null; blocked: Words }) {
+export function TapeOut({ lesson, course, netlist, blocked, hrefTo }: { lesson: CourseLesson; course: CourseLesson[]; netlist: Hex | null; blocked: Words; hrefTo: (place: number) => string }) {
   const { ready, signedIn, learner, signIn, signOut } = useLearner();
   const [access, setAccess] = useState<Access | null>(null);
   const [passed, setPassed] = useState<CredentialCard | null>(null);
@@ -201,7 +201,7 @@ export function TapeOut({ lesson, course, netlist, blocked }: { lesson: CourseLe
   } else if (needs !== undefined) {
     action = (
       <>
-        <a className="button button-large" href={`?n=${needs.place}`}>
+        <a className="button button-large" href={hrefTo(needs.place)}>
           <T en={`Go to lesson ${needs.place}`} zh={`前往第 ${needs.place} 课`} />
         </a>
         <T
@@ -290,7 +290,7 @@ export function TapeOut({ lesson, course, netlist, blocked }: { lesson: CourseLe
               zh={`芯片 ${access.passedChip} 为这个钱包赢得了证书。你还可以为这节课再流片别的设计：通过测试的最小芯片保持这节课的纪录。`}
             />
             {next !== undefined ? (
-              <a className="tape-next" href={`?n=${next.place}`}>
+              <a className="tape-next" href={hrefTo(next.place)}>
                 <T en={`Next: lesson ${next.place}, ${next.name}`} zh={`下一课：第 ${next.place} 课，${next.name}`} />
               </a>
             ) : null}
@@ -379,7 +379,7 @@ export function TapeOut({ lesson, course, netlist, blocked }: { lesson: CourseLe
                 </a>
               ) : null}
               {phase.result.chip.status === "passed" && next !== undefined ? (
-                <a className="tape-next" href={`?n=${next.place}`}>
+                <a className="tape-next" href={hrefTo(next.place)}>
                   <T en={`Next: lesson ${next.place}, ${next.name}`} zh={`下一课：第 ${next.place} 课，${next.name}`} />
                 </a>
               ) : null}
