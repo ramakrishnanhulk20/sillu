@@ -1524,6 +1524,249 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   color: var(--color-copper-hi);
 }
 
+.tests tr.is-now td {
+  background: rgba(217, 130, 43, 0.1);
+  color: var(--color-text);
+}
+
+.frame-lesson {
+  color: var(--color-text-3);
+}
+
+.frame-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--color-text-3);
+}
+
+.frame-steps span:not([data-l]) {
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.frame-steps span.is-done {
+  background: var(--color-copper-lo);
+}
+
+.frame-steps span.is-now {
+  background: var(--color-copper-hi);
+}
+
+.frame-steps [data-l] {
+  margin-left: 8px;
+}
+
+.frame-title {
+  margin-top: 22px;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+}
+
+.frame-title [data-l="zh"] {
+  line-height: 1.25;
+}
+
+.frame .lesson-text {
+  max-width: 46ch;
+}
+
+.frame-task {
+  margin-top: 22px;
+  padding-left: 14px;
+  border-left: 3px solid var(--color-copper);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text);
+  max-width: 40ch;
+}
+
+.frame-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  max-width: 44ch;
+}
+
+.frame-choice {
+  padding: 14px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-ink-2);
+  color: var(--color-text);
+  font-size: 1rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease-out,
+    background-color 150ms ease-out,
+    transform 150ms ease-out;
+}
+
+.frame-choice:hover:not(:disabled) {
+  border-color: var(--color-copper);
+  transform: translateX(2px);
+}
+
+.frame-choice:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.frame-choice.is-right {
+  border-color: var(--color-copper-hi);
+  background: rgba(242, 179, 107, 0.12);
+}
+
+.frame-choice.is-wrong {
+  border-color: var(--color-copper-lo);
+  color: var(--color-text-2);
+}
+
+.frame-reply,
+.frame-found {
+  margin-top: 16px;
+  max-width: 46ch;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+.frame-reply.is-right {
+  color: var(--color-text);
+}
+
+.frame-found {
+  padding: 16px 18px;
+  border: 1px solid var(--color-copper-hi);
+  border-radius: 10px;
+  background: rgba(242, 179, 107, 0.1);
+  color: var(--color-text);
+  font-weight: 600;
+  animation: frame-found 420ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+
+.frame-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  margin-top: 28px;
+}
+
+.frame-stage {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  min-height: clamp(280px, 46vh, 460px);
+  padding: 28px 24px 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-ink-2);
+  transition:
+    border-color 300ms ease-out,
+    box-shadow 300ms ease-out;
+}
+
+.frame-stage.is-solved {
+  border-color: var(--color-copper-lo);
+  box-shadow: 0 0 60px rgba(217, 130, 43, 0.12);
+}
+
+.frame-stage.is-locked .schem {
+  opacity: 0.75;
+}
+
+.frame-drawing {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3e transparent;
+}
+
+.frame-drawing .schem {
+  margin: 0 auto;
+  min-width: calc(var(--w) * 1px);
+  max-width: calc(var(--w) * 1.9px);
+}
+
+.frame-readout {
+  margin-top: 16px;
+  text-align: center;
+  color: var(--color-text-3);
+}
+
+.frame-stage.is-solved .frame-readout {
+  color: var(--color-copper-hi);
+}
+
+.frame-back {
+  display: block;
+  margin: 10px 0 14px;
+}
+
+.frame-say {
+  color: var(--color-text);
+}
+
+/* On a narrow screen the figure sits between the explanation and the question, so the thing to press is
+   beside the words about it and not a scroll away. */
+@media (max-width: 860px) {
+  .lesson-grid.frame {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .frame > .lesson-brief,
+  .frame > .lesson-work {
+    display: contents;
+  }
+
+  .frame .frame-stage {
+    order: 2;
+    min-height: 0;
+    margin-top: 20px;
+    padding: 20px 12px 14px;
+  }
+
+  .frame .frame-drawing .schem {
+    min-width: calc(var(--w) * 0.8px);
+  }
+
+  .frame .frame-task,
+  .frame .frame-choices,
+  .frame .frame-reply,
+  .frame .frame-found,
+  .frame .frame-nav {
+    order: 3;
+  }
+}
+
+@keyframes frame-found {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-found {
+    animation: none;
+  }
+}
+
 .coach-asks {
   display: flex;
   flex-wrap: wrap;

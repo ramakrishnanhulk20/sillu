@@ -336,6 +336,12 @@ export function TapeOut({ lesson, course, netlist, blocked }: { lesson: CourseLe
                       : "X Layer 用这节课的每一种输入运行了它，每一个答案都正确。证书与你的钱包绑定，无法转移。"
                   }
                 />
+                <T
+                  as="p"
+                  className="lesson-note"
+                  en={`${lesson.name}: a chip you own now. ${lesson.place < 8 ? "From lesson 8 on, you build bigger chips out of the ones you have made." : "The lessons after this one build on it."}`}
+                  zh={`${lesson.name}：现在它是属于你的芯片了。${lesson.place < 8 ? "从第 8 课开始，你会用自己做过的芯片来搭更大的芯片。" : "后面的课会在它的基础上继续搭建。"}`}
+                />
                 {phase.result.sameAs !== 0n ? (
                   <T
                     as="p"

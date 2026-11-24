@@ -4,12 +4,14 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { formatEther, hexToBytes } from "viem";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { T } from "@/components/T";
+import { FrameSteps, Intro } from "@/components/lesson/Intro";
 import { TapeOut } from "@/components/lesson/TapeOut";
 import data from "@/data/chips.json";
-import { canWalk, nextStep, type Armed, type Spot } from "@/lib/coach.ts";
+import { canWalk, nextStep, type Armed, type Spot, type Step } from "@/lib/coach.ts";
 import { loadCourse, loadRows, SILLU_CIRCUITS, type CourseLesson } from "@/lib/course.ts";
 import { compile, fromNetlist, type Design, type Source } from "@/lib/design.ts";
 import { layoutDesign, type EditorLayout, type LaidNode, type Port, type Target } from "@/lib/editor-layout.ts";
+import { framesFor } from "@/lib/lesson-frames.ts";
 import { LESSON_TEXT, pinNames } from "@/lib/lesson-text.ts";
 import { Simulator } from "@/lib/sim.ts";
 
@@ -27,6 +29,34 @@ interface TestRow {
 const bit = (bytes: Uint8Array, i: number) => ((bytes[i >> 3] ?? 0) >> (i & 7)) & 1;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const empty = (lesson: CourseLesson): Design => ({ nIn: lesson.nIn, nOut: lesson.nOut, nodes: [], outs: Array.from({ length: lesson.nOut }, () => null) });
+const framesOf = (lesson: CourseLesson) => framesFor({ name: lesson.name, stateful: lesson.stateful }, LESSON_TEXT[lesson.name]?.goal);
+/** The board a lesson opens with: partly built in the first lessons, empty after. */
+const startOf = (lesson: CourseLesson): Design => {
+  const build = framesOf(lesson).at(-1);
+  return build?.kind === "build" && build.start !== undefined ? (JSON.parse(JSON.stringify(build.start)) as Design) : empty(lesson);
+};
+
+// What a learner had on the board and how far into the lesson they were, kept in this browser so a
+// reload or a visit to another lesson does not throw their work away.
+const keyOf = (lesson: CourseLesson, what: "design" | "at") => `sillu:lesson:${lesson.id}:${what}`;
+function saved(lesson: CourseLesson): { design: Design | null; at: number } {
+  try {
+    const at = Number(window.localStorage.getItem(keyOf(lesson, "at")) ?? "0");
+    const raw = window.localStorage.getItem(keyOf(lesson, "design"));
+    const design = raw === null ? null : (JSON.parse(raw) as Design);
+    const fits = design !== null && design.nIn === lesson.nIn && design.nOut === lesson.nOut && Array.isArray(design.nodes) && Array.isArray(design.outs) && design.outs.length === lesson.nOut;
+    return { design: fits ? design : null, at: Number.isInteger(at) && at >= 0 ? at : 0 };
+  } catch {
+    return { design: null, at: 0 };
+  }
+}
+function keep(lesson: CourseLesson, what: "design" | "at", value: unknown) {
+  try {
+    window.localStorage.setItem(keyOf(lesson, what), typeof value === "number" ? String(value) : JSON.stringify(value));
+  } catch {
+    // A browser that refuses storage only loses the convenience.
+  }
+}
 
 function nandPath(n: LaidNode): string {
   const flat = n.w * 0.45;
@@ -127,6 +157,7 @@ export function LessonScreen() {
   const [guide, setGuide] = useState(true);
   const [hinted, setHinted] = useState(false);
   const [steps, setSteps] = useState(false);
+  const [at, setAt] = useState(0);
   const [pointer, setPointer] = useState<Port | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -142,7 +173,11 @@ export function LessonScreen() {
 
   useEffect(() => {
     if (lesson === undefined) return;
-    setDesign(empty(lesson));
+    const before = saved(lesson);
+    const board = before.design ?? startOf(lesson);
+    setDesign(board);
+    setMade(board.nodes.reduce((most, n) => Math.max(most, Number(/^p(\d+)$/.exec(n.id)?.[1] ?? 0)), 0));
+    setAt(Math.min(before.at, framesOf(lesson).length - 1));
     setInputs(Array.from({ length: lesson.nIn }, () => 0));
     setArmed(null);
     setSelected(null);
@@ -159,6 +194,10 @@ export function LessonScreen() {
       current = false;
     };
   }, [lesson?.id]);
+
+  useEffect(() => {
+    if (lesson !== undefined && design !== null) keep(lesson, "design", design);
+  }, [lesson, design]);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -205,6 +244,14 @@ export function LessonScreen() {
 
   const pins = pinNames(lesson.name, lesson.nIn, lesson.nOut);
   const text = LESSON_TEXT[lesson.name];
+  const frames = framesOf(lesson);
+  const frame = frames[Math.min(at, frames.length - 1)]!;
+  const go = (to: number) => {
+    const next = Math.max(0, Math.min(to, frames.length - 1));
+    setAt(next);
+    keep(lesson, "at", next);
+    window.scrollTo({ top: 0 });
+  };
 
   const valueOf = (s: Source | null): number => {
     if (s === null || s.from === "low") return 0;
@@ -281,7 +328,9 @@ export function LessonScreen() {
   const tutorial = lesson.place === 1;
   const walking = steps && reference !== null && !tutorial;
 
-  const step = nextStep({
+  // A board that starts partly built can open with the lesson's own first move, while it is untouched.
+  const opening = frame.kind === "build" && frame.first !== undefined && !walking && armed === null && same(design, startOf(lesson)) ? frame.first : undefined;
+  const step: Step = opening !== undefined ? { say: opening.say, why: opening.why, spots: [{ kind: "add" }] } : nextStep({
     design,
     armed,
     compiles: compiled.ok,
@@ -331,8 +380,7 @@ export function LessonScreen() {
 
   const guideText = (words: { en: string; zh: string }, className: string): ReactNode => <T as="p" className={className} en={words.en} zh={words.zh} />;
 
-  return (
-    <main className="lesson">
+  const bar = (
       <header className="lesson-bar">
         <a href="/" className="brand">
           Sillu
@@ -356,9 +404,31 @@ export function LessonScreen() {
           <LanguageSwitch />
         </div>
       </header>
+  );
+
+  if (frame.kind !== "build") {
+    return (
+      <main className="lesson">
+        {bar}
+        <Intro key={`${lesson.id}:${at}`} frame={frame} place={lesson.place} lessonName={lesson.name} at={at} count={frames.length} onNext={() => go(at + 1)} onBack={at > 0 ? () => go(at - 1) : null} onSkip={() => go(frames.length - 1)} />
+      </main>
+    );
+  }
+
+  return (
+    <main className="lesson">
+      {bar}
 
       <div className="lesson-grid">
         <section className="lesson-brief">
+          {frames.length > 1 ? (
+            <>
+              <FrameSteps at={frames.length - 1} count={frames.length} />
+              <button type="button" className="coach-quiet frame-back" onClick={() => go(frames.length - 2)}>
+                <T en="Back to the idea" zh="回到讲解" />
+              </button>
+            </>
+          ) : null}
           <h1 className="lesson-title">{lesson.name}</h1>
           {text ? (
             <T as="p" className="lesson-text" en={text.goal.en} zh={text.goal.zh} />
@@ -370,6 +440,8 @@ export function LessonScreen() {
               zh={`做一颗有 ${lesson.nIn} 个输入、${lesson.nOut} 个输出的芯片，让它给出下面的答案。`}
             />
           )}
+
+          <T as="p" className="lesson-text frame-say" en={frame.say.en} zh={frame.say.zh} />
 
           <h2 className="label lesson-heading">
             <T en="The answers it must give" zh="它必须给出的答案" />
@@ -407,7 +479,7 @@ export function LessonScreen() {
                     {shown.map((t, i) => (
                       <tr
                         key={i}
-                        className={t.got === null ? undefined : t.right ? "is-right" : "is-wrong"}
+                        className={`${t.got === null ? "" : t.right ? "is-right" : "is-wrong"}${!lesson.stateful && same(t.inputs, inputs) ? " is-now" : ""}`}
                         {...(lesson.stateful
                           ? {}
                           : {
@@ -518,9 +590,9 @@ export function LessonScreen() {
             <button
               type="button"
               className={`ghost${pointsAt({ kind: "reset" }) ? " is-spot" : ""}`}
-              disabled={design.nodes.length === 0}
+              disabled={same(design, startOf(lesson))}
               onClick={() => {
-                change(() => empty(lesson));
+                change(() => startOf(lesson));
                 setArmed(null);
                 setSelected(null);
               }}
