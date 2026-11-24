@@ -85,6 +85,8 @@ export function Schematic({
               ? {}
               : { role: "switch", "aria-checked": on, "aria-label": name, tabIndex: 0, onClick: () => onToggle?.(p.index), onKeyDown: press(p.index) })}
           >
+            {/* The press area: wider and taller than the circle, and short of the next switch 40 away. */}
+            {fixed ? null : <rect className="schem-hit" x={p.x - 62} y={p.y - 18} width="78" height="36" />}
             <text className="schem-label" x={p.x - 22} y={p.y + 4} textAnchor="end">
               {name}
             </text>
