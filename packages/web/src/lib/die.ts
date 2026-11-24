@@ -157,8 +157,11 @@ function wire(from: Point, to: Point, seed: number): string {
  * The Sillu-4 computer as a die: its reused chips are blocks, sized by their gate count and laid
  * out again inside, its own gates are cells, and every connection in the netlist is a wire.
  * Nothing here is invented: block names, sizes, gates and wires all come from the chips' netlists.
+ *
+ * `gateCap` is the largest a single gate is drawn. The default suits a die shown a full screen wide;
+ * a die shown as a thumbnail raises it, so a chip of one gate is not a speck.
  */
-export function buildDie(chips: ChipData[], topChipId: number): DieModel {
+export function buildDie(chips: ChipData[], topChipId: number, gateCap: { w: number; h: number } = { w: 30, h: 16 }): DieModel {
   const byId = new Map(chips.map((c) => [c.id, c]));
   const parsed = new Map(chips.map((c) => [c.id, parseNetlist(c.netlist, c.nIn)]));
 
@@ -191,8 +194,8 @@ export function buildDie(chips: ChipData[], topChipId: number): DieModel {
     const rows = Math.ceil(count / cols);
     const cw = box.w / cols;
     const ch = box.h / rows;
-    const gw = Math.min(30, cw * 0.58);
-    const gh = Math.min(16, ch * 0.5);
+    const gw = Math.min(gateCap.w, cw * 0.58);
+    const gh = Math.min(gateCap.h, ch * 0.5);
     const placed: Rect[] = [];
     for (let i = 0; i < count; i++) {
       const cx = box.x + (i % cols) * cw + cw / 2;
