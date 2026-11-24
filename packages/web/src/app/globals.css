@@ -981,6 +981,10 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   cursor: default;
 }
 
+.schem-hit {
+  fill: transparent;
+}
+
 .schem-switch circle {
   fill: var(--color-ink-3);
   stroke: #5a5a60;
@@ -2533,6 +2537,493 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   .course-title,
   .course-lede,
   .course-me {
+    animation: fade 200ms ease-out both;
+  }
+}
+
+/* The verify page: a wallet address in, the chips it designed out, and X Layer running any of them.
+   It shares the course page's head and its small dies. */
+.verify-title {
+  max-width: none;
+  font-size: clamp(2.75rem, 7.8vw, 7.5rem);
+}
+
+.verify-form {
+  margin-top: 36px;
+  max-width: 780px;
+  animation: rise-small 500ms var(--ease-rise) 320ms both;
+}
+
+.verify-label {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--color-text-3);
+}
+
+.verify-field {
+  display: flex;
+  gap: 12px;
+}
+
+.verify-input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-ink-2);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  transition: border-color 150ms ease-out;
+}
+
+.verify-input::placeholder {
+  color: var(--color-text-3);
+}
+
+.verify-input:focus {
+  outline: none;
+  border-color: var(--color-copper);
+}
+
+.verify-problem {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 3px solid var(--color-copper);
+  color: var(--color-text);
+}
+
+.verify-example {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+
+.verify-example .coach-quiet {
+  color: var(--color-copper-hi);
+}
+
+.verify-example-note {
+  font-size: 0.875rem;
+  color: var(--color-text-3);
+}
+
+.verify-note {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+  padding: 56px 4vw;
+  font-size: 1.125rem;
+  color: var(--color-text-2);
+}
+
+.verify-summary {
+  padding: 56px 4vw 44px;
+  border-bottom: 1px solid var(--color-line);
+  animation: rise-small 500ms var(--ease-rise) both;
+}
+
+.verify-claim {
+  max-width: 24ch;
+  font-size: clamp(1.75rem, 3.8vw, 3.5rem);
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  color: var(--color-text);
+}
+
+.verify-claim a {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  font-weight: 500;
+  font-stretch: 100%;
+  letter-spacing: -0.02em;
+  color: var(--color-copper-hi);
+  text-decoration: underline;
+  text-decoration-color: var(--color-copper-lo);
+  text-underline-offset: 0.18em;
+}
+
+.verify-facts {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.verify-facts dt {
+  color: var(--color-text-3);
+}
+
+.verify-facts dd {
+  margin-top: 8px;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.verify-facts dd.is-wrong {
+  padding-left: 10px;
+  border-left: 3px solid var(--color-copper);
+}
+
+.verify-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 4vw;
+  padding: 48px 4vw 0;
+}
+
+.verify-run {
+  min-width: 0;
+  scroll-margin-top: 24px;
+}
+
+.verify-chip {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 28px;
+}
+
+.verify-chip-die {
+  width: 148px;
+  aspect-ratio: 1;
+}
+
+.verify-chip-die .mini-die-slab {
+  stroke: var(--color-copper-lo);
+}
+
+.verify-chip-id {
+  color: var(--color-copper-hi);
+}
+
+.verify-chip-name {
+  margin-top: 10px;
+  font-size: clamp(2rem, 3.6vw, 3.25rem);
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  color: var(--color-text);
+}
+
+.verify-chip-size {
+  margin-top: 12px;
+  color: var(--color-text-3);
+}
+
+.verify-chip-note {
+  margin-top: 14px;
+  max-width: 62ch;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+.verify-credential {
+  width: 148px;
+}
+
+.verify-credential img {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+.verify-credential figcaption {
+  margin-top: 8px;
+  font-size: 0.625rem;
+  color: var(--color-text-3);
+}
+
+.verify-proof {
+  margin-top: 32px;
+  padding: 24px 26px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-ink-2);
+  transition:
+    border-color 300ms ease-out,
+    box-shadow 300ms ease-out;
+}
+
+.verify-proof.is-right {
+  border-color: var(--color-copper-lo);
+  box-shadow: 0 0 60px rgba(217, 130, 43, 0.12);
+}
+
+.verify-proof.is-wrong,
+.verify-proof.is-silent {
+  border-left: 3px solid var(--color-copper);
+}
+
+.verify-proof-label {
+  color: var(--color-copper-hi);
+}
+
+.verify-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin-top: 10px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.verify-proof.is-waiting .verify-verdict,
+.verify-proof.is-silent .verify-verdict {
+  margin-top: 0;
+  color: var(--color-text-2);
+}
+
+.verify-proof.is-silent .ghost {
+  margin-top: 16px;
+}
+
+.verify-score {
+  font-family: var(--font-mono);
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--color-copper-hi);
+}
+
+.verify-proof.is-wrong .verify-score {
+  color: var(--color-text);
+}
+
+.verify-how {
+  margin-top: 12px;
+  max-width: 64ch;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+.verify-nodes {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  color: var(--color-text-3);
+}
+
+.verify-nodes li {
+  display: flex;
+  gap: 10px;
+  padding: 7px 11px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+}
+
+.verify-nodes li > :last-child {
+  color: var(--color-text);
+}
+
+.verify-nodes li.is-silent > :last-child {
+  color: var(--color-text-3);
+}
+
+.verify-proof .coach-quiet {
+  display: block;
+  margin-top: 18px;
+}
+
+.verify-try {
+  margin-top: 40px;
+}
+
+.verify-try > h3 {
+  color: var(--color-copper-hi);
+}
+
+.verify-try-say {
+  margin: 10px 0 18px;
+  max-width: 62ch;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+
+/* While X Layer is being asked, the lamps still show the last answer: they are dimmed so nobody
+   reads an old answer as the answer to the switches as they now stand. */
+.verify-live.is-asking .schem-lamp {
+  opacity: 0.35;
+}
+
+.verify-live .schem-lamp {
+  transition: opacity 120ms ease-out;
+}
+
+.verify-list {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  max-height: calc(100svh - 48px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.verify-list-title {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-text-3);
+}
+
+.verify-list ol {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3e transparent;
+}
+
+.verify-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 8px 10px 12px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 200ms ease-out;
+}
+
+.verify-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--color-copper);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 260ms var(--ease-rise);
+}
+
+.verify-item:hover,
+.verify-item.is-picked {
+  background: var(--color-ink-2);
+}
+
+.verify-item:hover::before,
+.verify-item.is-picked::before {
+  transform: scaleY(1);
+}
+
+.verify-item-die {
+  width: 52px;
+  aspect-ratio: 1;
+}
+
+.verify-item-what {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.verify-item-name {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.verify-item.is-picked .verify-item-name {
+  color: var(--color-copper-hi);
+}
+
+.verify-item-facts {
+  font-size: 0.6875rem;
+  color: var(--color-text-3);
+}
+
+.verify-source {
+  padding-top: 12px;
+  font-size: 0.625rem;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 1040px) {
+  .verify-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 48px;
+  }
+
+  .verify-list {
+    position: static;
+    max-height: none;
+  }
+
+  .verify-list ol {
+    overflow: visible;
+  }
+
+  .verify-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .verify-summary,
+  .verify-note {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .verify-body {
+    padding: 36px 20px 0;
+  }
+
+  .verify-field {
+    flex-direction: column;
+  }
+
+  .verify-input {
+    flex: none;
+    font-size: 0.8125rem;
+  }
+
+  .verify-chip {
+    grid-template-columns: 84px minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+  }
+
+  .verify-chip-die {
+    width: 84px;
+  }
+
+  .verify-credential {
+    grid-column: 1 / -1;
+    width: 132px;
+  }
+
+  .verify-proof {
+    padding: 20px 16px;
+  }
+
+  .verify-live {
+    padding: 20px 12px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verify-form,
+  .verify-summary {
     animation: fade 200ms ease-out both;
   }
 }

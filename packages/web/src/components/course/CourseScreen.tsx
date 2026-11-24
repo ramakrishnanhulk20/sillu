@@ -7,11 +7,12 @@ import { T } from "@/components/T";
 import { useLearner } from "@/components/learner/learner";
 import data from "@/data/chips.json";
 import { chainClient, loadCourse, type CourseLesson } from "@/lib/course.ts";
+import type { DieModel } from "@/lib/die.ts";
 import { LESSON_TEXT, type Words } from "@/lib/lesson-text.ts";
-import { buildDie, type ChipData, type DieModel } from "@/lib/die.ts";
-import { loadOwnChips, NO_CHIPS, weigh, type OwnChips } from "@/lib/own-chips.ts";
-import { FORK_WALLET, addressUrl, lessonPath } from "@/lib/site.ts";
+import { loadOwnChips, NO_CHIPS, type OwnChips } from "@/lib/own-chips.ts";
+import { FORK_WALLET, VERIFY_PATH, addressUrl, lessonPath, verifyPath } from "@/lib/site.ts";
 import { GATE_CAP, MiniDie, referenceDie } from "./MiniDie";
+import { layOutChips } from "./dies.ts";
 
 interface Stage {
   title: Words;
@@ -65,19 +66,10 @@ export function CourseScreen() {
 
   // A passed lesson shows the chip its learner made, which need not be built like the reference.
   const ownDies = useMemo(() => {
-    const dies = new Map<number, DieModel>();
-    if (own === null) return dies;
-    try {
-      const asData: ChipData[] = own.sources.map((source) => {
-        const weight = weigh(source.netlist, source.nIn, own.sources);
-        const passedWith = own.chips.find((c) => c.id === source.id);
-        return { ...source, lesson: passedWith?.place ?? 0, name: passedWith?.name ?? `chip ${source.id}`, nState: weight.stateBits, gateCount: weight.gates };
-      });
-      for (const chip of own.chips) dies.set(chip.place, buildDie(asData, chip.id, GATE_CAP));
-    } catch {
-      // A chip that will not lay out keeps its lesson's reference drawing.
-    }
-    return dies;
+    if (own === null) return new Map<number, DieModel>();
+    const nameOf = (id: number) => own.chips.find((c) => c.id === id)?.name ?? `chip ${id}`;
+    const byId = layOutChips(own.sources, own.chips.map((c) => c.id), nameOf, GATE_CAP);
+    return new Map(own.chips.flatMap((c) => (byId.has(c.id) ? [[c.place, byId.get(c.id)!] as const] : [])));
   }, [own]);
 
   const hrefTo = (place: number) => `${lessonPath(place)}${carry}`;
@@ -96,6 +88,11 @@ export function CourseScreen() {
         <p className="label lesson-place">
           <T en="The course" zh="课程" />
         </p>
+        <nav className="lesson-nav label" aria-label="pages">
+          <a className="navlink" href={VERIFY_PATH}>
+            <T en="Verify a chip" zh="验证芯片" />
+          </a>
+        </nav>
         <div className="lesson-bar-end">
           <LanguageSwitch />
         </div>
@@ -155,6 +152,11 @@ export function CourseScreen() {
                   <a href={addressUrl(learner.address)} target="_blank" rel="noreferrer">
                     {short(learner.address)}
                   </a>
+                  {own.chips.length === 0 ? null : (
+                    <a href={verifyPath(learner.address)}>
+                      <T en="What a stranger sees" zh="别人看到的样子" />
+                    </a>
+                  )}
                   {learner.kind === "fork" ? null : (
                     <button type="button" className="coach-quiet" onClick={signOut}>
                       <T en="Sign out" zh="退出" />
