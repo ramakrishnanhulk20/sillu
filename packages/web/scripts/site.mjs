@@ -9,7 +9,8 @@
 // that only the chain and the relay are the local ones.
 //
 // --serve-only serves the last build as it is: a moment and almost no memory, where a build needs a
-// gigabyte or two for half a minute. Run without it after changing the code.
+// gigabyte or two for half a minute. Run without it after changing the code, or with --build-only
+// when the server is already up.
 import { spawnSync } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -42,6 +43,9 @@ if (has("--serve-only")) {
     env: { ...process.env, NEXT_DIST_DIR: folder, ...(fork ? forkEnv : {}) },
   });
   if (built.status !== 0) process.exit(built.status ?? 1);
+  // A server already running on the port reads the folder afresh on every request, so it serves the
+  // new build at once and needs no restart.
+  if (has("--build-only")) process.exit(0);
 }
 
 const TYPES = {
