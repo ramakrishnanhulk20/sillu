@@ -60,7 +60,9 @@ function follow(board: Board, target: Design, names: { ins: string[]; outs: stri
 let seed = 0x51110;
 const random = (below: number) => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-  return seed % below;
+  // The low bits of this kind of generator repeat in short cycles (the lowest just alternates), so the
+  // number is taken from the high ones.
+  return Math.floor((seed / 4294967296) * below);
 };
 
 function messy(target: Design): Board {

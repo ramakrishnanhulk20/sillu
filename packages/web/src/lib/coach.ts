@@ -356,5 +356,6 @@ export function walkToward(design: Design, armed: Armed, target: Design, ins: st
     const lamp = outs[k] ?? "out";
     return wire(want, from, { out: k }, { en: `to the lamp marked ${lamp}`, zh: `到标着 ${lamp} 的灯` }, { en: `the ring beside the lamp marked ${lamp}`, zh: `标着 ${lamp} 的灯旁边的圆环` }, design.outs[k] !== null);
   }
-  return null;
+  // The board is the design. A ring still held would only start a wire nobody needs.
+  return armed !== null ? letGo : null;
 }
