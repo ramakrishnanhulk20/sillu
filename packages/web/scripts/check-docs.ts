@@ -1,18 +1,25 @@
-// npm run check:docs: holds the docs pages (content/docs) against the things they describe.
+// npm run check:docs: holds the docs pages (content/docs) and the README against the things they describe.
 //
 //   - every address written in a page is one Sillu really uses, and the site's own list of them
 //     equals the deployment record in packages/contracts/deployments/xlayer-mainnet.json;
 //   - the three diagrams of ARCHITECTURE.md appear in the docs unchanged;
 //   - every link between pages leads to a page that exists, and every page is in the sidebar;
 //   - every answer the docs quote for a command is what X Layer gives right now;
-//   - the writing rules: no long dash, none of the words the house style bans.
+//   - the writing rules: no long dash, none of the words the house style bans;
+//   - the README: the same addresses, diagrams and writing rules; every link leads to a file that is
+//     published and a heading that exists; every transaction is in the deployment record; its code
+//     example is the docs page's; and each thing it says about the course today is what X Layer says.
 //
 // Reads only. The live part asks X Layer mainnet and costs nothing.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+//
+// With --launch it also requires what must be true on the day the repository goes public: the README
+// links a live site that answers, its judge path no longer runs on localhost, and the course is open.
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPublicClient, http, parseAbi } from "viem";
-import { CREDENTIAL, FAB, GRADER, SILLU_CIRCUITS } from "../src/lib/course.ts";
+import { CREDENTIAL, FAB, GRADER, SILLU_CIRCUITS, loadCourse } from "../src/lib/course.ts";
 import { SILLU_CONTRACTS, TAPEOUT_CONTRACTS } from "../src/lib/deployment.ts";
 import { REFERENCE_MAKER, RPC_URLS } from "../src/lib/site.ts";
 
@@ -95,6 +102,41 @@ const banned = /\b(delve|seamless|robust|leverage|cutting-edge|empower|unlock|re
 const badWriting = [...text].filter(([, body]) => body.includes(dash) || banned.test(body)).map(([slug]) => slug);
 check("no long dash and none of the banned words", badWriting.length === 0, badWriting.join(", "));
 
+// The README, at the root of the repository.
+const readme = readFileSync(join(repo, "README.md"), "utf8").replaceAll("\r\n", "\n");
+const readmeStrays = (readme.match(/0x[0-9a-fA-F]{40}\b/g) ?? []).filter((found) => !known.has(found.toLowerCase()));
+check("every address in the README is one Sillu uses", readmeStrays.length === 0, readmeStrays.join(", "));
+check("the diagrams of ARCHITECTURE.md are in the README unchanged", charts.length === 3 && charts.every((chart) => readme.includes(chart)));
+check("the README keeps the writing rules", !readme.includes(dash) && !banned.test(readme));
+
+// A link in the README must lead to a file that is published (it exists and git does not ignore it)
+// and, when it names a heading, to one that is there. Headings are slugged the way GitHub does.
+const slug = (heading: string) => heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replaceAll(" ", "-");
+const headingsOf = (markdown: string) => new Set([...markdown.matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1]!)));
+const headings = new Map<string, Set<string>>([["", headingsOf(readme)]]);
+const deadLinks: string[] = [];
+for (const [, target] of readme.matchAll(/(?:\]\(|(?:href|src)=")([^)"\s]+)/g)) {
+  if (/^https?:/.test(target!)) continue;
+  const [path, anchor] = target!.split("#") as [string, string | undefined];
+  const published = path === "" || (existsSync(join(repo, path)) && spawnSync("git", ["check-ignore", "-q", path], { cwd: repo }).status === 1);
+  if (!published) {
+    deadLinks.push(target!);
+    continue;
+  }
+  if (anchor === undefined) continue;
+  if (!headings.has(path)) headings.set(path, headingsOf(readFileSync(join(repo, path), "utf8")));
+  if (!headings.get(path)!.has(anchor)) deadLinks.push(target!);
+}
+check("every link in the README leads to a published file and a heading that exists", deadLinks.length === 0, deadLinks.join(", "));
+
+const recordText = JSON.stringify(record).toLowerCase();
+const linkedTx = [...readme.matchAll(/\/tx\/(0x[0-9a-f]{64})/g)].map((m) => m[1]!);
+const unknownTx = linkedTx.filter((hash) => !recordText.includes(hash));
+check("every transaction the README links is in the deployment record", linkedTx.length > 0 && unknownTx.length === 0, unknownTx.join(", "));
+
+const example = (source: string) => source.replaceAll("\r\n", "\n").match(/```ts\n([\s\S]*?)```/)?.[1];
+check("the README's code example is the one on the docs page", example(readme) !== undefined && example(readme) === example(text.get("developers/read-a-pass") ?? ""));
+
 // What the docs say X Layer answers, asked of X Layer now.
 const client = createPublicClient({ transport: http(RPC_URLS[0]!, { timeout: 20_000, retryCount: 3, retryDelay: 800 }) });
 const abi = parseAbi([
@@ -120,6 +162,47 @@ const beat = await read<readonly [string, string]>(SILLU_CIRCUITS, "step", [19n,
 check("the computer answers 0x1100 twice for LDI 1, as quoted", beat[0] === "0x1100" && beat[1] === "0x1100" && quoted("0x1100"));
 check("credential 16 is locked", (await read<boolean>(CREDENTIAL, "locked", [16n])) === true);
 check("the Fab names the Grader and the Grader names the Credential", (await read<string>(FAB, "grader")).toLowerCase() === GRADER.toLowerCase() && (await read<string>(GRADER, "credential")).toLowerCase() === CREDENTIAL.toLowerCase());
+
+// What the README says about the course today, asked of X Layer today. Each sentence must be there
+// exactly when it is true, so the README cannot keep saying something the chain has moved past.
+const stateAbi = parseAbi([
+  "function okbIncome() view returns (uint256)",
+  "function okbFloat() view returns (uint256)",
+  "function dailyFreeCap() view returns (uint64)",
+  "function nextId() view returns (uint256)",
+  "function balanceOf(address owner) view returns (uint256)",
+]);
+const ask = (address: string, functionName: string, args: unknown[] = []) => client.readContract({ address: address as `0x${string}`, abi: stateAbi, functionName, args } as never) as Promise<bigint>;
+const bem = TAPEOUT_CONTRACTS.find((c) => c.key === "bem")!.address;
+const [income, okbFloat, cap, chipsMade, bemFloat] = await Promise.all([ask(FAB, "okbIncome"), ask(FAB, "okbFloat"), ask(FAB, "dailyFreeCap"), ask(SILLU_CIRCUITS, "nextId"), ask(bem, "balanceOf", [FAB])]);
+const course = await loadCourse(client as never);
+const says = (sentence: string) => readme.includes(sentence);
+
+check("the README quotes what X Layer answers", says("0x01") && says("0x1100") && says(maker));
+check("the README counts 16 lessons, and the course has 16", says("16 lessons on chain") && course.length === 16);
+check("the README's price is every lesson's price", says("Every lesson is 0.004 OKB today") === course.every((lesson) => lesson.priceWei === 4_000_000_000_000_000n));
+check("the README's free lessons are the chain's", says("The first three\n  lessons are marked free") === (course.filter((lesson) => lesson.free).map((lesson) => lesson.place).join(",") === "1,2,3"));
+check("the README says income is zero exactly while it is", says("Income so far is zero") === (income === 0n), `income ${income}`);
+check("the README says the Fab holds no float exactly while it holds none", says("The Fab holds no float") === (okbFloat === 0n && bemFloat === 0n), `OKB ${okbFloat}, BEM ${bemFloat}`);
+check("the README says the daily free cap is 0 exactly while it is", says("the daily free cap is 0") === (cap === 0n), `cap ${cap}`);
+check("the README says no outside learner yet exactly while the processor holds only the first 19 chips", says("| Learners outside the team | None yet. |") === (chipsMade === 19n), `${chipsMade} chips`);
+
+if (process.argv.includes("--launch")) {
+  const link = readme.match(/<a href="(https:\/\/[^"]+)">Live app<\/a>/)?.[1];
+  let answers = false;
+  if (link !== undefined) {
+    try {
+      const page = await fetch(link);
+      answers = page.ok && (await page.text()).includes("Sillu");
+    } catch {
+      answers = false;
+    }
+  }
+  check("launch: the README links a live site that answers", answers, link ?? "no Live app link");
+  const judgePath = readme.split("## The two-minute judge path")[1]?.split("\n## ")[0] ?? "";
+  check("launch: the judge path does not run on localhost", judgePath !== "" && !judgePath.includes("localhost"));
+  check("launch: the course is open", cap > 0n && okbFloat > 0n && bemFloat > 0n, `cap ${cap}, OKB ${okbFloat}, BEM ${bemFloat}`);
+}
 
 console.log(failed === 0 ? "all docs checks pass" : `${failed} docs checks FAILED`);
 process.exit(failed === 0 ? 0 : 1);
