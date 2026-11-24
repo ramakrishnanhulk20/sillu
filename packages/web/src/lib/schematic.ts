@@ -56,7 +56,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
  * Memory sits in the first column, as the source of what it holds, and the wire that feeds it loops
  * back under the drawing. A reused chip is one block; its inside is not drawn here.
  */
-export function layoutSchematic(records: NetRecord[], nIn: number, nOut: number, signalCount: number, nameOf: (chipId: number) => string): Schematic {
+export function layoutSchematic(records: NetRecord[], nIn: number, nOut: number, signalCount: number, nameOf: (chipId: number) => string, outSignals?: number[]): Schematic {
   const firstRecordSignal = FIRST_INPUT + nIn;
   const level = new Map<number, number>();
   const levelOf = (signal: number) => (signal < firstRecordSignal ? 0 : (level.get(signal) ?? 1));
@@ -160,7 +160,9 @@ export function layoutSchematic(records: NetRecord[], nIn: number, nOut: number,
   }
 
   const outs: SchemPin[] = Array.from({ length: nOut }, (_, index) => {
-    const signal = signalCount - nOut + index;
+    // A chip's outputs are its last signals. A caller that leaves records out of the drawing says
+    // which signal each lamp shows instead.
+    const signal = outSignals?.[index] ?? signalCount - nOut + index;
     const pin = { index, signal, x: outX + 14, y: middle + (index - (nOut - 1) / 2) * PIN_GAP };
     connect(signal, { x: pin.x - 12, y: pin.y }, `o${index}`);
     return pin;
