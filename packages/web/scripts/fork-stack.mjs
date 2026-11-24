@@ -15,7 +15,7 @@
 // Port 8545 and X Layer itself are never written to. Stop with Ctrl+C: both servers stop with it.
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { appendFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -99,16 +99,39 @@ const read = async (to, abi, functionName, args = []) => rpc("eth_call", [{ to, 
 
 if (await answers()) fail("something already answers on port 8547; stop it first");
 
+// On Windows the node runs from a copy of anvil under a name of its own. A machine that builds more
+// than one chain project has other scripts that end every process called anvil.exe, and the fork
+// went down with them: ended from outside, exit code 1, nothing in its logs.
+function ownCopy() {
+  if (process.platform !== "win32") return ANVIL;
+  let source = ANVIL;
+  if (!existsSync(source)) {
+    const found = spawnSync("where.exe", [ANVIL], { encoding: "utf8" });
+    source = found.status === 0 ? found.stdout.split(/\r?\n/)[0].trim() : "";
+  }
+  if (source === "" || !existsSync(source)) return ANVIL;
+  const copy = join(logs, "sillu-fork-node.exe");
+  try {
+    copyFileSync(source, copy);
+  } catch {
+    // A copy that is in use cannot be written over, and is as good as a new one.
+    if (!existsSync(copy)) return ANVIL;
+  }
+  return copy;
+}
+
+// --prune-history: left to itself anvil keeps the chain's state as it stood at every block. With a
+// block a second that was 45 MB a minute on this fork, measured; with the last 64 states kept it
+// levels off. The page, the relay and the checks only ever ask about the latest block.
 const anvil = spawn(
-  ANVIL,
-  ["--fork-url", UPSTREAM, "--port", "8547", "--chain-id", "196", "--block-time", "1", "--mixed-mining", "--mnemonic-random", "--retries", "10", "--fork-retry-backoff", "1000", "--compute-units-per-second", "150"],
+  ownCopy(),
+  ["--fork-url", UPSTREAM, "--port", "8547", "--chain-id", "196", "--block-time", "1", "--mixed-mining", "--mnemonic-random", "--retries", "10", "--fork-retry-backoff", "1000", "--compute-units-per-second", "150", "--prune-history", "64"],
   { stdio: ["ignore", openSync(join(logs, "anvil.log"), "w"), openSync(join(logs, "anvil.err.log"), "w")] },
 );
 children.push(anvil);
 anvil.on("error", () => fail(`could not start anvil ("${ANVIL}"). Install Foundry, or set ANVIL to anvil's full path`));
-// anvil has stopped twice after about three hours, once with nothing in its own logs. So its end is
-// recorded: the exit code tells a crash, a kill and a Ctrl+C apart, and every two minutes a line
-// says how much memory it holds and how much the machine has left.
+// If anvil stops, say how: the exit code tells a crash, a kill and a Ctrl+C apart, and every two
+// minutes a line says how much memory it holds and how much the machine has left.
 anvil.on("exit", (code, signal) => stopping || fail(`anvil stopped (exit code ${code}, signal ${signal}); its memory up to then is in .fork-logs/anvil.mem.log`));
 const memLog = join(logs, "anvil.mem.log");
 writeFileSync(memLog, "");
