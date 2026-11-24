@@ -41,6 +41,16 @@ export const FORK_WALLET: { rpc: string; tokensUrl: string | null } | null =
 export const lessonPath = (place: number) => `/lessons/${place}/`;
 export const COURSE_PATH = "/lessons/";
 
+/** Where anyone checks a wallet's chips. The address rides in the link so a learner can send it. */
+export const VERIFY_PATH = "/verify/";
+export const verifyPath = (address: string) => `${VERIFY_PATH}?address=${address}`;
+
+/**
+ * The wallet that made the course's sixteen reference chips, by passing the lessons like any learner.
+ * It is Sillu's own and is offered on the verify page as an example, named as ours.
+ */
+export const REFERENCE_MAKER = "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01";
+
 export const EXPLORER = "https://www.oklink.com/xlayer";
 export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
 export const addressUrl = (address: string) => `${EXPLORER}/address/${address}`;
