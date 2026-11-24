@@ -33,6 +33,8 @@ export interface EditorLayout {
   nodes: LaidNode[];
   /** The chip's inputs: the switch's centre and the point its wires start from. */
   inPins: Array<{ index: number; x: number; y: number; port: Port }>;
+  /** The fixed 0 and the fixed 1, on boards that offer them: where each is drawn and where its wires start. */
+  fixed: Array<{ value: 0 | 1; x: number; y: number; port: Port }>;
   /** The chip's outputs: the lamp's centre and the point a wire into it ends at. */
   outPins: Array<{ index: number; x: number; y: number; port: Port }>;
   wires: LaidWire[];
@@ -59,7 +61,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
  * the drawing, the outputs on the right. Inputs with nothing connected keep their port, so the
  * learner can press it. The drawing is worked out again after every change; nothing is dragged.
  */
-export function layoutDesign(design: Design, nameOf: (chipId: number) => string): EditorLayout {
+export function layoutDesign(design: Design, nameOf: (chipId: number) => string, constants = false): EditorLayout {
   const byId = new Map(design.nodes.map((n) => [n.id, n]));
   const column = new Map<string, number>(design.nodes.map((n) => [n.id, 1]));
   const columnOf = (s: Source | null) => (s !== null && s.from === "node" ? (column.get(s.id) ?? 1) : 0);
@@ -92,18 +94,27 @@ export function layoutDesign(design: Design, nameOf: (chipId: number) => string)
   const outX = Math.max(x, MARGIN + 44 + PIN_PORT + COLUMN_GAP * 2) + 12;
 
   const columnHeight = columns.map((c) => c.reduce((sum, n) => sum + size(n).h, 0) + NODE_GAP * Math.max(0, c.length - 1));
-  const core = Math.max(PIN_GAP * design.nIn, PIN_GAP * design.nOut, ...columnHeight, 120);
+  // The fixed 0 and 1 sit under the switches, in the same column.
+  const slots = design.nIn + (constants ? 2 : 0);
+  const core = Math.max(PIN_GAP * slots, PIN_GAP * design.nOut, ...columnHeight, 120);
   const middle = MARGIN + core / 2;
+  const slotY = (slot: number) => middle + (slot - (slots - 1) / 2) * PIN_GAP;
 
   const inPins = Array.from({ length: design.nIn }, (_, index) => {
-    const y = middle + (index - (design.nIn - 1) / 2) * PIN_GAP;
+    const y = slotY(index);
     return { index, x: MARGIN + 44, y, port: { x: MARGIN + 44 + PIN_PORT, y } };
+  });
+  const fixed = (constants ? ([0, 1] as const) : []).map((value, i) => {
+    const y = slotY(design.nIn + i);
+    return { value, x: MARGIN + 44, y, port: { x: MARGIN + 44 + PIN_PORT, y } };
   });
 
   const placed = new Map<string, LaidNode>();
   const sourceAt = (s: Source | null): Port | undefined => {
     if (s === null) return undefined;
     if (s.from === "input") return inPins[s.index]?.port;
+    if (s.from === "low") return fixed[0]?.port;
+    if (s.from === "high") return fixed[1]?.port;
     if (s.from === "node") return placed.get(s.id)?.outs[s.port];
     return undefined;
   };
@@ -171,6 +182,7 @@ export function layoutDesign(design: Design, nameOf: (chipId: number) => string)
     height: r1(MARGIN * 2 + core + (loops > 0 ? 16 + LANE * loops : 0)),
     nodes: design.nodes.map((n) => placed.get(n.id)!).filter((n) => n !== undefined),
     inPins: inPins.map((p) => ({ ...p, y: r1(p.y), port: { x: p.port.x, y: r1(p.port.y) } })),
+    fixed: fixed.map((p) => ({ ...p, y: r1(p.y), port: { x: p.port.x, y: r1(p.port.y) } })),
     outPins: outPins.map((p) => ({ ...p, y: r1(p.y), port: { x: p.port.x, y: r1(p.port.y) } })),
     wires,
   };

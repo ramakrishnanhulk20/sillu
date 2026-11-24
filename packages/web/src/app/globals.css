@@ -1826,6 +1826,31 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   display: none;
 }
 
+.schem-fixed rect {
+  fill: var(--color-ink-3);
+  stroke: #5a5a60;
+  stroke-width: 1.6;
+}
+
+.schem-fixed.is-high rect {
+  fill: var(--color-copper-lo);
+  stroke: var(--color-copper);
+}
+
+.ed-pin {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  fill: var(--color-text-2);
+  pointer-events: none;
+  user-select: none;
+}
+
+.ghost-block {
+  border-style: dashed;
+}
+
 .ed-number {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -1857,7 +1882,8 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 
 .lesson-facts {
   display: flex;
-  gap: 36px;
+  flex-wrap: wrap;
+  gap: 18px 36px;
 }
 
 .lesson-facts dt {
@@ -1870,6 +1896,7 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 
 .lesson-facts dd {
   margin-top: 8px;
+  white-space: nowrap;
   font-size: 1.25rem;
   font-weight: 600;
   color: var(--color-text);

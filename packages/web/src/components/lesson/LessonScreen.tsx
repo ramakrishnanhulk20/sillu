@@ -4,16 +4,18 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { formatEther, hexToBytes } from "viem";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { T } from "@/components/T";
+import { useLearner } from "@/components/learner/learner";
 import { FrameSteps, Intro } from "@/components/lesson/Intro";
 import { TapeOut } from "@/components/lesson/TapeOut";
 import data from "@/data/chips.json";
-import { canWalk, nextStep, type Armed, type Spot, type Step } from "@/lib/coach.ts";
-import { loadCourse, loadRows, SILLU_CIRCUITS, type CourseLesson } from "@/lib/course.ts";
-import { compile, fromNetlist, type Design, type Source } from "@/lib/design.ts";
+import { canWalk, nextStep, type Armed, type BlockNames, type Spot, type Step } from "@/lib/coach.ts";
+import { chainClient, loadCourse, loadRows, SILLU_CIRCUITS, type CourseLesson } from "@/lib/course.ts";
+import { compile, fromNetlist, withoutBuffers, type Design, type Source } from "@/lib/design.ts";
 import { layoutDesign, type EditorLayout, type LaidNode, type Port, type Target } from "@/lib/editor-layout.ts";
 import { framesFor } from "@/lib/lesson-frames.ts";
 import { LESSON_TEXT, pinNames } from "@/lib/lesson-text.ts";
-import { Simulator } from "@/lib/sim.ts";
+import { loadOwnChips, NO_CHIPS, weigh, type OwnChip, type OwnChips } from "@/lib/own-chips.ts";
+import { Simulator, type SimSource } from "@/lib/sim.ts";
 
 const DRAFT = 0;
 const ROWS_SHOWN = 16;
@@ -74,7 +76,8 @@ function sourcePoint(layout: EditorLayout, s: Source): Port | undefined {
     const p = layout.nodes.find((n) => n.id === s.id)?.outs[s.port];
     return p && { x: p.x + 5, y: p.y };
   }
-  return undefined;
+  const fixed = layout.fixed[s.from === "low" ? 0 : 1];
+  return fixed && { x: fixed.port.x + 8, y: fixed.port.y };
 }
 
 function targetPoint(layout: EditorLayout, t: Target): Port | undefined {
@@ -87,10 +90,10 @@ function targetPoint(layout: EditorLayout, t: Target): Port | undefined {
 }
 
 /** Runs the lesson's stored rows against a compiled netlist: every run from a cleared chip. */
-function runTests(lesson: CourseLesson, rows: Uint8Array, netlist: string | null): TestRow[] {
+function runTests(lesson: CourseLesson, rows: Uint8Array, netlist: string | null, reused: SimSource[]): TestRow[] {
   const inBytes = (lesson.nIn + 7) >> 3;
   const rowBytes = inBytes + ((lesson.nOut + 7) >> 3);
-  const sim = netlist === null ? null : new Simulator([{ id: DRAFT, nIn: lesson.nIn, nOut: lesson.nOut, netlist }]);
+  const sim = netlist === null ? null : new Simulator([...reused, { id: DRAFT, nIn: lesson.nIn, nOut: lesson.nOut, netlist }]);
   const out: TestRow[] = [];
   for (let run = 0; run < lesson.runs; run++) {
     let state = sim?.cleared(DRAFT);
@@ -158,6 +161,8 @@ export function LessonScreen() {
   const [hinted, setHinted] = useState(false);
   const [steps, setSteps] = useState(false);
   const [at, setAt] = useState(0);
+  const { learner, signIn, ready: signInReady } = useLearner();
+  const [own, setOwn] = useState<OwnChips>(NO_CHIPS);
   const [pointer, setPointer] = useState<Port | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -199,6 +204,22 @@ export function LessonScreen() {
     if (lesson !== undefined && design !== null) keep(lesson, "design", design);
   }, [lesson, design]);
 
+  const wallet = learner?.address;
+  useEffect(() => {
+    if (wallet === undefined || !Array.isArray(course)) {
+      setOwn(NO_CHIPS);
+      return;
+    }
+    let current = true;
+    loadOwnChips(chainClient(), wallet, course).then(
+      (chips) => current && setOwn(chips),
+      () => current && setOwn(NO_CHIPS),
+    );
+    return () => {
+      current = false;
+    };
+  }, [wallet, course]);
+
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") setArmed(null);
@@ -208,25 +229,54 @@ export function LessonScreen() {
   }, []);
 
   const compiled = useMemo(() => (design === null ? null : compile(design, SILLU_CIRCUITS)), [design]);
-  const layout = useMemo(() => (design === null ? null : layoutDesign(design, (id) => `chip ${id}`)), [design]);
-  const live = useMemo(() => {
-    if (compiled === null || !compiled.ok || lesson === undefined) return null;
-    const sim = new Simulator([{ id: DRAFT, nIn: lesson.nIn, nOut: lesson.nOut, netlist: compiled.netlist }]);
-    return sim.step(DRAFT, sim.cleared(DRAFT), inputs);
-  }, [compiled, inputs, lesson]);
-  const tests = useMemo(
-    () => (lesson === undefined || rows === null ? null : runTests(lesson, rows, compiled?.ok ? compiled.netlist : null)),
-    [lesson, rows, compiled],
-  );
-  // A design known to pass this lesson, for a learner who asks to be shown the steps: the reference
-  // chip, when it is built only from parts the editor can place.
-  const referenceChip = useMemo(() => {
+  const ownChip = (chipId: number): OwnChip | undefined => own.chips.find((c) => c.id === chipId);
+  // A fixed 0 and a fixed 1 are on the board in the lessons whose own chip is built with one.
+  const constants = useMemo(() => {
     const chip = lesson === undefined ? undefined : data.chips.find((c) => c.lesson === lesson.place && c.nIn === lesson.nIn && c.nOut === lesson.nOut);
-    return chip === undefined ? null : fromNetlist(chip.netlist, chip.nIn, chip.nOut);
+    if (chip === undefined) return false;
+    const read = fromNetlist(chip.netlist, chip.nIn, chip.nOut);
+    const fixedSource = (s: Source | null) => s !== null && (s.from === "low" || s.from === "high");
+    return read.nodes.some((n) => n.ins.some(fixedSource)) || read.outs.some(fixedSource);
   }, [lesson]);
-  const reference = referenceChip !== null && canWalk(referenceChip) ? referenceChip : null;
-  // A lesson whose chip is made of the learner's earlier chips needs those as blocks on the board.
-  const wantsBlocks = referenceChip !== null && referenceChip.nodes.some((n) => n.kind === "ref");
+  const layout = useMemo(() => (design === null ? null : layoutDesign(design, (id) => own.chips.find((c) => c.id === id)?.name ?? `chip ${id}`, constants)), [design, own, constants]);
+  // A block can be run only when it is one of this wallet's chips: a board saved by another wallet,
+  // or looked at before sign-in, may hold blocks that are not.
+  const runnable = design !== null && design.nodes.every((n) => n.kind !== "ref" || own.sources.some((c) => c.id === n.chipId));
+  const live = useMemo(() => {
+    if (compiled === null || !compiled.ok || lesson === undefined || !runnable) return null;
+    const sim = new Simulator([...own.sources, { id: DRAFT, nIn: lesson.nIn, nOut: lesson.nOut, netlist: compiled.netlist }]);
+    return sim.step(DRAFT, sim.cleared(DRAFT), inputs);
+  }, [compiled, inputs, lesson, own, runnable]);
+  const tests = useMemo(
+    () => (lesson === undefined || rows === null ? null : runTests(lesson, rows, compiled?.ok && runnable ? compiled.netlist : null, own.sources)),
+    [lesson, rows, compiled, own, runnable],
+  );
+  const weight = useMemo(() => (compiled === null || !compiled.ok || lesson === undefined || !runnable ? null : weigh(compiled.netlist, lesson.nIn, own.sources)), [compiled, lesson, own, runnable]);
+
+  // A design known to pass this lesson, for a learner who asks to be shown the steps: the reference
+  // chip, without the gates that only carry a signal to an output, and with every chip it reuses
+  // swapped for the learner's own chip of the same lesson. Null while a chip it needs is not theirs yet.
+  const plan = useMemo(() => {
+    const chip = lesson === undefined ? undefined : data.chips.find((c) => c.lesson === lesson.place && c.nIn === lesson.nIn && c.nOut === lesson.nOut);
+    if (chip === undefined) return { reference: null, needs: [] as number[] };
+    const design = withoutBuffers(fromNetlist(chip.netlist, chip.nIn, chip.nOut));
+    const needs = new Set<number>();
+    let complete = true;
+    for (const part of design.nodes) {
+      if (part.kind !== "ref") continue;
+      const place = data.chips.find((c) => c.id === part.chipId)?.lesson ?? 0;
+      needs.add(place);
+      const mine = own.chips.find((c) => c.place === place);
+      if (mine === undefined) complete = false;
+      else part.chipId = mine.id;
+    }
+    return { reference: complete ? design : null, needs: [...needs].sort((a, b) => a - b) };
+  }, [lesson, own]);
+  const blockNames: BlockNames = (chipId) => {
+    const chip = ownChip(chipId);
+    return chip === undefined ? undefined : { name: chip.name, ...pinNames(chip.name, chip.nIn, chip.nOut) };
+  };
+  const reference = plan.reference !== null && canWalk(plan.reference, blockNames, constants) ? plan.reference : null;
 
   if (course === "failed") {
     return (
@@ -289,6 +339,11 @@ export function LessonScreen() {
     setPointer(null);
     setArmed(armed?.end === "target" && same(armed.target, target) ? null : { end: "target", target });
   };
+  const addBlock = (chip: OwnChip) => {
+    const id = `p${made + 1}`;
+    setMade(made + 1);
+    change((d) => ({ ...d, nodes: [...d.nodes, { id, kind: "ref", chipId: chip.id, nOut: chip.nOut, ins: Array.from({ length: chip.nIn }, () => null) }] }));
+  };
   const add = (kind: "nand" | "latch") => {
     const id = `p${made + 1}`;
     setMade(made + 1);
@@ -318,6 +373,11 @@ export function LessonScreen() {
   const passed = compiled.ok ? (tests?.filter((t) => t.right).length ?? 0) : 0;
   const total = tests?.length ?? 0;
   const overParts = parts > lesson.maxParts;
+  const blocks = lesson.maxReuses > 0;
+  const overReuse = weight !== null && weight.reuses > lesson.maxReuses;
+  const overGates = weight !== null && weight.gates > lesson.maxGates;
+  const overMemory = weight !== null && weight.stateBits > lesson.maxStateBits;
+  const missing = plan.needs.filter((place) => !own.chips.some((c) => c.place === place)).map((place) => course.find((l) => l.place === place)).filter((l): l is CourseLesson => l !== undefined);
   const overBytes = compiled.ok && compiled.bytes > lesson.maxNetlistBytes;
   const allRight = compiled.ok && total > 0 && passed === total;
   const wide = lesson.nIn > WIDE_INPUTS;
@@ -331,7 +391,16 @@ export function LessonScreen() {
 
   // A board that starts partly built can open with the lesson's own first move, while it is untouched.
   const opening = frame.kind === "build" && frame.first !== undefined && !walking && armed === null && same(design, startOf(lesson)) ? frame.first : undefined;
-  const step: Step = opening !== undefined ? { say: opening.say, why: opening.why, spots: [{ kind: "add" }] } : nextStep({
+  const stranger: Step | undefined = runnable
+    ? undefined
+    : {
+        say: {
+          en: learner === null ? "This board holds blocks, and blocks are chips you made. Sign in, on the left, to use them." : "A block on this board is not a chip this wallet made. Press Start over, or sign in with the wallet that made it.",
+          zh: learner === null ? "这块板上有方块，而方块就是你自己做过的芯片。请在左边登录后再使用它们。" : "板上有一个方块不是这个钱包做的芯片。点“重新开始”，或者用做出它的那个钱包登录。",
+        },
+        spots: learner === null ? [] : [{ kind: "reset" }],
+      };
+  const step: Step = stranger ?? (opening !== undefined ? { say: opening.say, why: opening.why, spots: [{ kind: "add" }] } : nextStep({
     design,
     armed,
     compiles: compiled.ok,
@@ -343,8 +412,8 @@ export function LessonScreen() {
     walkthrough: tutorial,
     tried,
     inverted,
-    walk: walking ? { target: reference, ins: pins.ins, outs: pins.outs } : undefined,
-  });
+    walk: walking ? { target: reference, ins: pins.ins, outs: pins.outs, blocks: blockNames } : undefined,
+  }));
   const spots = guide ? step.spots : [];
   const pointsAt = (spot: Spot) => spots.some((s) => same(s, spot));
 
@@ -355,20 +424,26 @@ export function LessonScreen() {
   }
   const armedAt = armed === null ? undefined : armed.end === "source" ? sourcePoint(layout, armed.source) : targetPoint(layout, armed.target);
 
-  // On a narrow screen the board scrolls sideways, so the spot to press can be out of sight. Each
-  // new spot is brought into view once; after that the learner's own scrolling is left alone.
+  // On a narrow screen the board scrolls sideways, and a board with many parts is taller than the
+  // screen, so the spot to press can be out of sight. Each new spot is brought into view once; after
+  // that the learner's own scrolling is left alone.
   const reveal = (el: SVGCircleElement | null) => {
     const box = canvas.current;
     if (el === null || box === null) return;
     const key = `${lesson.place}:${el.getAttribute("cx")},${el.getAttribute("cy")}`;
     if (revealed.current === key) return;
     revealed.current = key;
-    if (box.scrollWidth <= box.clientWidth) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const spot = el.getBoundingClientRect();
+    // A board with many parts is taller than the screen: the page itself moves to the spot too.
+    const centre = spot.top + spot.height / 2;
+    if (window.innerHeight > 0 && (centre < 96 || centre > window.innerHeight - 96)) {
+      window.scrollBy({ top: centre - window.innerHeight / 2, behavior: calm ? "auto" : "smooth" });
+    }
+    if (box.scrollWidth <= box.clientWidth) return;
     const frame = box.getBoundingClientRect();
     const middle = spot.left + spot.width / 2;
     if (middle > frame.left + 32 && middle < frame.right - 32) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     box.scrollTo({ left: box.scrollLeft + middle - frame.left - frame.width / 2, behavior: calm ? "auto" : "smooth" });
   };
 
@@ -443,12 +518,23 @@ export function LessonScreen() {
           )}
 
           <T as="p" className="lesson-text frame-say" en={frame.say.en} zh={frame.say.zh} />
-          {wantsBlocks ? (
+          {blocks && learner === null ? (
+            <div className="lesson-note frame-pending">
+              <T
+                as="p"
+                en="This chip is built from chips you made in earlier lessons. Sign in and they appear beside Add NAND as parts you can place."
+                zh="这颗芯片要用你在前面几课做的芯片来搭。登录之后，它们会出现在“添加 NAND”旁边，成为可以放置的零件。"
+              />
+              <button type="button" className="coach-quiet coach-ask" onClick={signIn} disabled={!signInReady}>
+                <T en="Sign in to get your chips" zh="登录以取得你的芯片" />
+              </button>
+            </div>
+          ) : blocks && missing.length > 0 ? (
             <T
               as="p"
               className="lesson-note frame-pending"
-              en="This chip is made from chips of earlier lessons. Placing your own chips on the board as blocks is being built now. Until it is there, this lesson can be read and played with, but not finished on this board."
-              zh="这颗芯片要用前面几课的芯片来搭。把你自己的芯片作为方块放到板上的功能正在开发中。在它完成之前，这节课可以阅读和试玩，但还不能在这块板上完成。"
+              en={`This chip is built from chips of earlier lessons, and this wallet has not passed ${missing.map((l) => `lesson ${l.place}, ${l.name}`).join("; ")}. Pass that first and it becomes a part here.`}
+              zh={`这颗芯片要用前面几课的芯片来搭，而这个钱包还没有通过：${missing.map((l) => `第 ${l.place} 课（${l.name}）`).join("；")}。先通过它，它就会成为这里的一个零件。`}
             />
           ) : null}
 
@@ -593,6 +679,15 @@ export function LessonScreen() {
                 <T en="Add LATCH" zh="添加 LATCH" />
               </button>
             ) : null}
+            {blocks
+              ? own.chips
+                  .filter((c) => c.place < lesson.place)
+                  .map((c) => (
+                    <button key={c.id} type="button" className={`ghost ghost-block${pointsAt({ kind: "add-block", chipId: c.id }) ? " is-spot" : ""}`} onClick={() => addBlock(c)} title={`chip ${c.id}`}>
+                      <T en={`Add ${c.name}`} zh={`添加${c.name}`} />
+                    </button>
+                  ))
+              : null}
             <button type="button" className="ghost" disabled={selected === null} onClick={() => selected !== null && remove(selected)}>
               <T en="Remove part" zh="删除零件" />
             </button>
@@ -650,6 +745,8 @@ export function LessonScreen() {
                 const lit = valueOf({ from: "node", id: n.id, port: 0 }) === 1;
                 const picked = selected === n.id;
                 const pick = () => setSelected(picked ? null : n.id);
+                const block = node.kind === "ref" ? blockNames(node.chipId) : undefined;
+                const called = n.kind === "ref" ? `block ${design.nodes.indexOf(node) + 1}` : `a ${n.kind}`;
                 return (
                   <g key={n.id}>
                     <g
@@ -676,7 +773,18 @@ export function LessonScreen() {
                       )}
                       <text className="ed-number" x={n.kind === "nand" ? n.x + n.w * 0.34 : n.x + n.w / 2} y={n.kind === "nand" ? n.y + n.h / 2 + 4 : n.y - 6} textAnchor="middle">
                         {design.nodes.indexOf(node) + 1}
+                        {n.kind === "ref" ? ` ${n.label}` : ""}
                       </text>
+                      {block?.ins.map((name, port) => (
+                        <text key={`pi${port}`} className="ed-pin" x={n.x + 9} y={n.ins[port]!.y + 3}>
+                          {name}
+                        </text>
+                      ))}
+                      {block?.outs.map((name, port) => (
+                        <text key={`po${port}`} className="ed-pin" x={n.x + n.w - 9} y={n.outs[port]!.y + 3} textAnchor="end">
+                          {name}
+                        </text>
+                      ))}
                     </g>
                     {n.ins.map((_, port) => {
                       const target = { node: n.id, port };
@@ -686,7 +794,7 @@ export function LessonScreen() {
                           key={`i${port}`}
                           at={targetPoint(layout, target)!}
                           className={portClass("target", armedTarget(target), !joined)}
-                          label={`input ${port + 1} of a ${n.kind}${joined ? ", joined" : ", open"}`}
+                          label={`input ${block?.ins[port] ?? port + 1} of ${called}${joined ? ", joined" : ", open"}`}
                           onPress={() => pressTarget(target, joined)}
                           reach={reachOf(n.ins)}
                         />
@@ -699,7 +807,7 @@ export function LessonScreen() {
                           key={`o${port}`}
                           at={sourcePoint(layout, source)!}
                           className={portClass("source", armedSource(source), false)}
-                          label={`output of a ${n.kind}`}
+                          label={`output ${block?.outs[port] ?? ""} of ${called}`.replace("  ", " ")}
                           onPress={() => pressSource(source)}
                           reach={reachOf(n.outs)}
                         />
@@ -746,6 +854,25 @@ export function LessonScreen() {
                 );
               })}
 
+              {layout.fixed.map((p) => {
+                const source: Source = p.value === 0 ? { from: "low" } : { from: "high" };
+                return (
+                  <g key={`fixed${p.value}`}>
+                    <g className={`schem-fixed${p.value === 1 ? " is-high" : ""}`}>
+                      <rect x={p.x - 11} y={p.y - 11} width="22" height="22" rx="4" />
+                      <text className="schem-value" x={p.x} y={p.y + 4} textAnchor="middle">
+                        {p.value}
+                      </text>
+                      <text className="schem-label" x={p.x - 20} y={p.y + 4} textAnchor="end">
+                        fixed
+                      </text>
+                    </g>
+                    <line className={p.value === 1 ? "schem-wire is-high" : "schem-wire"} x1={p.x + 11} y1={p.y} x2={p.port.x + 8} y2={p.y} />
+                    <PortDot at={sourcePoint(layout, source)!} className={portClass("source", armedSource(source), false)} label={`port of fixed ${p.value}`} onPress={() => pressSource(source)} />
+                  </g>
+                );
+              })}
+
               {layout.outPins.map((p) => {
                 const on = valueOf(design.outs[p.index] ?? null) === 1;
                 const target = { out: p.index };
@@ -784,6 +911,26 @@ export function LessonScreen() {
                   {parts} / {lesson.maxParts}
                 </dd>
               </div>
+              {blocks ? (
+                <div className={overReuse ? "is-over" : undefined}>
+                  <dt>
+                    <T en="Chips reused" zh="复用的芯片" />
+                  </dt>
+                  <dd>
+                    {weight === null ? "..." : weight.reuses} / {lesson.maxReuses}
+                  </dd>
+                </div>
+              ) : null}
+              {blocks ? (
+                <div className={overGates ? "is-over" : undefined}>
+                  <dt>
+                    <T en="Gates inside" zh="内部的门" />
+                  </dt>
+                  <dd>
+                    {weight === null ? "..." : weight.gates} / {lesson.maxGates}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt>
                   <T en="Netlist" zh="网表" />
@@ -800,9 +947,22 @@ export function LessonScreen() {
             <TapeOut
               lesson={lesson}
               course={course}
-              netlist={compiled.ok && allRight && !overParts && !overBytes ? compiled.netlist : null}
+              netlist={compiled.ok && allRight && !overParts && !overBytes && !overReuse && !overGates && !overMemory ? compiled.netlist : null}
               blocked={
-                allRight && overBytes
+                allRight && (overReuse || overGates || overMemory)
+                  ? {
+                      en: overReuse
+                        ? `Every row is right, but the chip reuses ${weight?.reuses} chips counting the ones inside them, and this lesson allows ${lesson.maxReuses}.`
+                        : overGates
+                          ? `Every row is right, but the chip holds ${weight?.gates} gates counting the ones inside its blocks, and this lesson allows ${lesson.maxGates}.`
+                          : `Every row is right, but the chip holds ${weight?.stateBits} bits of memory and this lesson allows ${lesson.maxStateBits}.`,
+                      zh: overReuse
+                        ? `每一行都答对了，但把方块内部的也算上，芯片复用了 ${weight?.reuses} 颗芯片，而这节课只允许 ${lesson.maxReuses} 颗。`
+                        : overGates
+                          ? `每一行都答对了，但把方块内部的也算上，芯片里有 ${weight?.gates} 个门，而这节课只允许 ${lesson.maxGates} 个。`
+                          : `每一行都答对了，但芯片里有 ${weight?.stateBits} 位记忆，而这节课只允许 ${lesson.maxStateBits} 位。`,
+                    }
+                  : allRight && overBytes
                   ? { en: `Every row is right, but the netlist is ${compiled.ok ? compiled.bytes : 0} bytes and this lesson takes at most ${lesson.maxNetlistBytes}.`, zh: `每一行都答对了，但网表有 ${compiled.ok ? compiled.bytes : 0} 字节，而这节课最多接受 ${lesson.maxNetlistBytes} 字节。` }
                   : allRight
                     ? { en: "Every row is right, but the chip uses more parts than this lesson allows.", zh: "每一行都答对了，但芯片用的零件比这节课允许的多。" }
