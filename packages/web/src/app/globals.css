@@ -1691,10 +1691,33 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   scrollbar-color: #3a3a3e transparent;
 }
 
+/* A wide figure, a row of blocks, may shrink a little before it has to scroll. */
 .frame-drawing .schem {
   margin: 0 auto;
-  min-width: calc(var(--w) * 1px);
+  min-width: calc(var(--w) * 0.8px);
   max-width: calc(var(--w) * 1.9px);
+}
+
+.frame-clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
+  margin-top: 18px;
+}
+
+.frame-beats {
+  color: var(--color-text-3);
+  min-width: 11ch;
+}
+
+.frame-pending {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--color-copper-lo);
+  border-radius: 8px;
+  color: var(--color-text-2);
 }
 
 .frame-readout {
@@ -1714,6 +1737,32 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 
 .frame-say {
   color: var(--color-text);
+}
+
+/* A wide figure takes the full width at any screen size, in the same order as on a narrow screen. */
+.lesson-grid.frame.is-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.frame.is-wide > .lesson-brief,
+.frame.is-wide > .lesson-work {
+  display: contents;
+}
+
+.frame.is-wide .frame-stage {
+  order: 2;
+  min-height: 0;
+  margin-top: 22px;
+}
+
+.frame.is-wide .frame-task,
+.frame.is-wide .frame-choices,
+.frame.is-wide .frame-reply,
+.frame.is-wide .frame-found,
+.frame.is-wide .frame-nav {
+  order: 3;
 }
 
 /* On a narrow screen the figure sits between the explanation and the question, so the thing to press is

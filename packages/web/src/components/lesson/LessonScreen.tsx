@@ -220,12 +220,13 @@ export function LessonScreen() {
   );
   // A design known to pass this lesson, for a learner who asks to be shown the steps: the reference
   // chip, when it is built only from parts the editor can place.
-  const reference = useMemo(() => {
+  const referenceChip = useMemo(() => {
     const chip = lesson === undefined ? undefined : data.chips.find((c) => c.lesson === lesson.place && c.nIn === lesson.nIn && c.nOut === lesson.nOut);
-    if (chip === undefined) return null;
-    const design = fromNetlist(chip.netlist, chip.nIn, chip.nOut);
-    return canWalk(design) ? design : null;
+    return chip === undefined ? null : fromNetlist(chip.netlist, chip.nIn, chip.nOut);
   }, [lesson]);
+  const reference = referenceChip !== null && canWalk(referenceChip) ? referenceChip : null;
+  // A lesson whose chip is made of the learner's earlier chips needs those as blocks on the board.
+  const wantsBlocks = referenceChip !== null && referenceChip.nodes.some((n) => n.kind === "ref");
 
   if (course === "failed") {
     return (
@@ -442,6 +443,14 @@ export function LessonScreen() {
           )}
 
           <T as="p" className="lesson-text frame-say" en={frame.say.en} zh={frame.say.zh} />
+          {wantsBlocks ? (
+            <T
+              as="p"
+              className="lesson-note frame-pending"
+              en="This chip is made from chips of earlier lessons. Placing your own chips on the board as blocks is being built now. Until it is there, this lesson can be read and played with, but not finished on this board."
+              zh="这颗芯片要用前面几课的芯片来搭。把你自己的芯片作为方块放到板上的功能正在开发中。在它完成之前，这节课可以阅读和试玩，但还不能在这块板上完成。"
+            />
+          ) : null}
 
           <h2 className="label lesson-heading">
             <T en="The answers it must give" zh="它必须给出的答案" />
