@@ -1,3 +1,4 @@
+import { Footer } from "@/components/Footer";
 import { Grain } from "@/components/Grain";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { Hero } from "@/components/hero/Hero";
@@ -14,6 +15,7 @@ export default function Home() {
         <Intro />
         <Story />
       </main>
+      <Footer />
     </>
   );
 }

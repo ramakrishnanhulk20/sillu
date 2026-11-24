@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Footer } from "@/components/Footer";
 import { Grain } from "@/components/Grain";
 import { VerifyScreen } from "@/components/verify/VerifyScreen";
 
@@ -13,6 +14,7 @@ export default function VerifyPage() {
     <>
       <Grain />
       <VerifyScreen />
+      <Footer />
     </>
   );
 }

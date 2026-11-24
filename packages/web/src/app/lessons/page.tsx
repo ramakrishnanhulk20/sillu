@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CourseScreen } from "@/components/course/CourseScreen";
+import { Footer } from "@/components/Footer";
 import { Grain } from "@/components/Grain";
 import { LearnerProvider } from "@/components/learner/LearnerProvider";
 
@@ -13,6 +14,7 @@ export default function CoursePage() {
     <LearnerProvider>
       <Grain />
       <CourseScreen />
+      <Footer />
     </LearnerProvider>
   );
 }
