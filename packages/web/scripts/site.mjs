@@ -20,7 +20,9 @@ import { fileURLToPath } from "node:url";
 const has = (flag) => process.argv.includes(flag);
 const fork = has("--fork");
 const realSignIn = has("--real-sign-in");
-const port = fork ? 3101 : 3100;
+// --port <n> serves somewhere else, for the day another program on this machine holds the usual port.
+const asked = process.argv.indexOf("--port");
+const port = asked === -1 ? (fork ? 3101 : 3100) : Number(process.argv[asked + 1]);
 const folder = fork ? ".next-fork" : ".next-site";
 const web = fileURLToPath(new URL("..", import.meta.url));
 const out = join(web, folder);
