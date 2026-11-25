@@ -20,7 +20,8 @@
     "check:coach": "node scripts/check-coach.ts",
     "check:frames": "node scripts/check-frames.ts",
     "check:verify": "node scripts/check-verify.ts",
-    "check:docs": "node scripts/check-docs.ts"
+    "check:docs": "node scripts/check-docs.ts",
+    "publish:deweb": "node scripts/publish-deweb.ts"
   },
   "dependencies": {
     "@privy-io/react-auth": "3.51.4",
