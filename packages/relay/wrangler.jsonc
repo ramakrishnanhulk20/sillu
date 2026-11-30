@@ -36,7 +36,7 @@
     // What keeps the free path closed: this switch, and on chain the Fab itself, which serves no free
     // tape-out while it names no relay, its daily cap is zero or its floats are empty. Only the exact
     // value "true" opens it: every free tape-out is refused with FREE_PATH_CLOSED before anything else.
-    "FREE_PATH_OPEN": "false",
+    "FREE_PATH_OPEN": "true",
     "FAB_ADDRESS": "0x223A525F6C129A56049e91f1469E41474a0E9528",
     "CHAIN_ID": "196",
     "RPC_URLS": "https://xlayerrpc.okx.com,https://rpc.xlayer.tech",
