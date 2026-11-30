@@ -1,0 +1,22 @@
+// The fast host for the site: Cloudflare serves the files of out/ (npm run build) at the site's own
+// domain. The same build is also stored on X Layer in chip 19's container (npm run publish:deweb);
+// this host is the quick front door, the chain copy is the proof.
+//
+// Deploy: npm run host:deploy (after npm run build). Try it on this machine: npm run host:dev.
+// Wrangler comes from packages/relay, which already uses it, so this package installs nothing more.
+{
+  "$schema": "../relay/node_modules/wrangler/config-schema.json",
+  "name": "sillu-site",
+  "compatibility_date": "2026-11-13",
+  "assets": {
+    "directory": "./out",
+    // Pages are folders with an index.html (trailingSlash in next.config.ts); /lessons/1 is sent on
+    // to /lessons/1/, as on DeWEB.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // Not reachable on a workers.dev address: the site goes public only on its own domain, added
+  // here as a route on the day it goes live.
+  "workers_dev": false,
+  "preview_urls": false
+}

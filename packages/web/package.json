@@ -21,7 +21,9 @@
     "check:frames": "node scripts/check-frames.ts",
     "check:verify": "node scripts/check-verify.ts",
     "check:docs": "node scripts/check-docs.ts",
-    "publish:deweb": "node scripts/publish-deweb.ts"
+    "publish:deweb": "node scripts/publish-deweb.ts",
+    "host:dev": "node ../relay/node_modules/wrangler/bin/wrangler.js dev --config wrangler.jsonc --port 3120",
+    "host:deploy": "node ../relay/node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc"
   },
   "dependencies": {
     "@privy-io/react-auth": "3.51.4",
