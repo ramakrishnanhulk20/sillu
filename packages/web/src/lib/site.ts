@@ -51,6 +51,18 @@ export const verifyPath = (address: string) => `${VERIFY_PATH}?address=${address
  */
 export const REFERENCE_MAKER = "0x7ba9f0169b73fB1766e100E16e5Ed37a925f5f01";
 
+/**
+ * The wallets of the people who build Sillu, so that a count of learners leaves them out: the
+ * reference maker, the payout wallet that runs the Fab, the relay, and the founder's own sign-in
+ * wallet, which made the first free chip (chip 20) on 30 November 2026.
+ */
+export const TEAM_WALLETS = [
+  REFERENCE_MAKER,
+  "0x96E854aBDdc5C618ca843956d1303017b586aB75",
+  "0x0DfB6b2f8De9F28d90798381C34076450cb09114",
+  "0x3A1753eEc39BA790Fedb160F538d8B1b122F136D",
+] as const;
+
 export const EXPLORER = "https://www.oklink.com/xlayer";
 export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
 export const addressUrl = (address: string) => `${EXPLORER}/address/${address}`;

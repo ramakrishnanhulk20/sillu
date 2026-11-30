@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { createPublicClient, formatEther, http, parseAbi } from "viem";
 import { CREDENTIAL, FAB, GRADER, SILLU_CIRCUITS, loadCourse } from "../src/lib/course.ts";
 import { SILLU_CONTRACTS, TAPEOUT_CONTRACTS } from "../src/lib/deployment.ts";
-import { REFERENCE_MAKER, RPC_URLS } from "../src/lib/site.ts";
+import { REFERENCE_MAKER, RPC_URLS, TEAM_WALLETS } from "../src/lib/site.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const docsDir = here("../content/docs/");
@@ -171,6 +171,7 @@ const stateAbi = parseAbi([
   "function dailyFreeCap() view returns (uint64)",
   "function nextId() view returns (uint256)",
   "function balanceOf(address owner) view returns (uint256)",
+  "function makerOf(uint256 circuitId) view returns (address)",
 ]);
 const ask = (address: string, functionName: string, args: unknown[] = []) => client.readContract({ address: address as `0x${string}`, abi: stateAbi, functionName, args } as never) as Promise<bigint>;
 const bem = TAPEOUT_CONTRACTS.find((c) => c.key === "bem")!.address;
@@ -193,7 +194,14 @@ check("the README's price for the whole course is the chain's", flat.includes(`f
 check("the README says income is zero exactly while it is", says("Income so far is zero") === (income === 0n), `income ${income}`);
 check("the README says the Fab holds no float exactly while it holds none", says("The Fab holds no float") === (okbFloat === 0n && bemFloat === 0n), `OKB ${okbFloat}, BEM ${bemFloat}`);
 check("the README says the daily free cap is 0 exactly while it is", says("the daily free cap is 0") === (cap === 0n), `cap ${cap}`);
-check("the README says no outside learner yet exactly while the processor holds only the first 19 chips", says("| Learners outside the team | None yet. |") === (chipsMade === 19n), `${chipsMade} chips`);
+// A learner outside the team is a wallet, not in TEAM_WALLETS, that made a chip through the Fab.
+// Chips 1 to 19 came before the course opened: the team's, and two taped out around the Fab.
+const makers = await Promise.all(
+  Array.from({ length: Math.max(0, Number(chipsMade) - 19) }, (_, i) => ask(FAB, "makerOf", [BigInt(20 + i)]).then((m) => String(m).toLowerCase()).catch(() => null)),
+);
+const team = new Set(TEAM_WALLETS.map((wallet) => wallet.toLowerCase()));
+const outside = new Set(makers.filter((maker): maker is string => maker !== null && !team.has(maker)));
+check("the README says no outside learner yet exactly while none has made a chip", says("| Learners outside the team | None yet. |") === (outside.size === 0), `${outside.size} outside, ${chipsMade} chips`);
 
 if (process.argv.includes("--launch")) {
   const link = readme.match(/<a href="(https:\/\/[^"]+)">Live app<\/a>/)?.[1];
