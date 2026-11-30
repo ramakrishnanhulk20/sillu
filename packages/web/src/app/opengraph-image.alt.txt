@@ -1,0 +1,1 @@
+Sillu, a chip school on TapeOut: design real chips, from one gate to a working computer. The copper drawing of the Sillu-4 computer chip, 16 lessons, graded on X Layer, start free with no wallet, sillu.dev.
