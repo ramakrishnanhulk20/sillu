@@ -62,7 +62,7 @@ async function post(o: FreeRequestOptions): Promise<Request> {
 }
 
 // wrangler.jsonc's own numbers, which the pool's small test limits replace.
-const PRODUCTION = { RATE_IDENTITY_PER_DAY: "12", RATE_IDENTITY_PER_MINUTE: "3", RATE_ADDRESS_PER_DAY: "12", RATE_IP_PER_DAY: "40" };
+const PRODUCTION = { RATE_IDENTITY_PER_DAY: "21", RATE_IDENTITY_PER_MINUTE: "3", RATE_ADDRESS_PER_DAY: "21", RATE_IP_PER_DAY: "40" };
 
 const nand = (a: number, b: number): Hex => concat(["0x00", numberToHex(a, { size: 3 }), numberToHex(b, { size: 3 })]);
 const latch = (d: number): Hex => concat(["0x01", numberToHex(d, { size: 3 })]);

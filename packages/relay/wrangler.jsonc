@@ -47,9 +47,12 @@
     // address, and the -open one that in-app browsers are sent to. On 16 Nov this held the reserved
     // sillu.invalid, which no browser can send.
     "ALLOWED_ORIGINS": "https://sillu.dev,https://19-2-417.tapekit.org,https://19-2-417-open.tapekit.org",
-    "RATE_IDENTITY_PER_DAY": "12",
+    // 21 a day is seven free lessons at three tries each, the most the Fab will ever make free for
+    // one learner, so a keen learner is never told to wait on the first day and no one gets more in
+    // all. Many learners at once are held by the per-address, per-IP and Fab's daily limits.
+    "RATE_IDENTITY_PER_DAY": "21",
     "RATE_IDENTITY_PER_MINUTE": "3",
-    "RATE_ADDRESS_PER_DAY": "12",
+    "RATE_ADDRESS_PER_DAY": "21",
     "RATE_IP_PER_DAY": "40",
     "MAX_FEE_GWEI": "0.05",
     // A design's deadline must be at least this many seconds ahead of the latest block, so it cannot
