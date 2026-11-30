@@ -42,10 +42,11 @@
     "RPC_URLS": "https://xlayerrpc.okx.com,https://rpc.xlayer.tech",
     // A Privy app id is public by design: it ships in every page of the site, so it may sit here.
     "PRIVY_APP_ID": "cmwixqnlr01ye0hlesc0sxei0",
-    // The origin list protects browsers only: a script can write any Origin header it likes. Until the
-    // site exists it holds the reserved .invalid domain, which no browser can send. Replace it with the
-    // site's exact origin when the free path opens.
-    "ALLOWED_ORIGINS": "https://sillu.invalid",
+    // The origin list protects browsers only: a script can write any Origin header it likes. The site
+    // at its own domain, and the same build read from X Layer through TapeOut's gateway: its usual
+    // address, and the -open one that in-app browsers are sent to. On 16 Nov this held the reserved
+    // sillu.invalid, which no browser can send.
+    "ALLOWED_ORIGINS": "https://sillu.dev,https://19-2-417.tapekit.org,https://19-2-417-open.tapekit.org",
     "RATE_IDENTITY_PER_DAY": "12",
     "RATE_IDENTITY_PER_MINUTE": "3",
     "RATE_ADDRESS_PER_DAY": "12",
