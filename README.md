@@ -69,6 +69,7 @@ Four transactions worth opening:
 | The Sillu-4 computer is taped out as circuit 19 | [`0x40bf673d...e900c51`](https://www.oklink.com/xlayer/tx/0x40bf673dd00b494ec57b0350bbd0c97f826bf435a6e05c2719a36a952e900c51) |
 | X Layer grades it: three programs of 16 instructions, 35,294,645 gas in one transaction | [`0xb73a25d1...3e45c04`](https://www.oklink.com/xlayer/tx/0xb73a25d1ce24195ce31ef0564f4dcb7fcfc667ad7971810e37f3a57663e45c04) |
 | Five lessons are replaced in one transaction, by a contract that could do nothing else | [`0x953b333c...bab5501`](https://www.oklink.com/xlayer/tx/0x953b333c33c36452279a9bc70a767a0e4b9cd6a6618245037304d651dbab5501) |
+| The first free chip: a learner signed in with email makes lesson 1, and the relay pays the gas | [`0xf74586f3...2aefd1b2`](https://www.oklink.com/xlayer/tx/0xf74586f389a780abb247b9386c8fdce263cabbbbfab3c25fab0714492aefd1b2) |
 
 Every transaction of the deploys, the seeding and the revision is in the
 [deployment record](packages/contracts/deployments/xlayer-mainnet.json).

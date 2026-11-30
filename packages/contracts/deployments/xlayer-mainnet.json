@@ -504,5 +504,16 @@
         { "step": "make 19.2.417.tape public, free", "hash": "0x90b1000f91809ab3a518493d70803ccc15c556e31c3f291ef0683b276021579e", "block": 77248027 }
       ]
     }
+  },
+  "firstFreeChip": {
+    "what": "the course's first free chip: lesson 1, made by the founder's sign-in wallet through the relay, which paid the gas; the Fab paid the tape-out fee and the part",
+    "circuitId": 20,
+    "lessonId": 1,
+    "maker": "0x3A1753eEc39BA790Fedb160F538d8B1b122F136D",
+    "credential": 17,
+    "hash": "0xf74586f389a780abb247b9386c8fdce263cabbbbfab3c25fab0714492aefd1b2",
+    "block": 77278381,
+    "gasUsed": 791139,
+    "at": "2026-11-30T14:03:37Z"
   }
 }
