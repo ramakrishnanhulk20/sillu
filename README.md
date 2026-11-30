@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="ARCHITECTURE.md">Architecture</a> · <a href="docs/security/threat-model.md">Threat model</a> · <a href="packages/contracts/deployments/xlayer-mainnet.json">Deployment record</a> · <a href="https://x.com/silluchip">X</a>
+  <a href="https://sillu.dev">Live app</a> · <a href="https://19-2-417.tapekit.org/">Read from X Layer</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="docs/security/threat-model.md">Threat model</a> · <a href="packages/contracts/deployments/xlayer-mainnet.json">Deployment record</a> · <a href="https://x.com/silluchip">X</a>
 </p>
 
 Sillu is the Tamil word for chip, and a chip is what every lesson leaves you with. We help people new
@@ -25,7 +25,7 @@ As of 24 November 2026:
 |---|---|
 | Contracts | Live on X Layer mainnet (chain 196) since 16 November 2026. Five contracts, none upgradeable, all source-verified. |
 | Course | 16 lessons on chain. Passed end to end once, by the team's own wallet: circuits 4 to 19 on the Sillu processor. |
-| Site | Lessons, a course page, a verify page and docs. It runs from this repository against mainnet. It has no public address yet. |
+| Site | Lessons, a course page, a verify page and docs, live at https://sillu.dev since 30 November. The same files are stored on X Layer inside chip 19 and open at https://19-2-417.tapekit.org/ |
 | Open to learners | Not yet. The Fab holds no float and the daily free cap is 0, so a tape-out sent today reverts and spends nothing. |
 | Learners outside the team | None yet. |
 
@@ -117,7 +117,8 @@ product people pay for. The record is free to read, for anyone, without asking u
 - **Always: whoever needs to check a learner.** Someone hiring, admitting or handing out a role uses
   the verify page and never pays.
 
-Outreach has not started, because the site has no public address yet.
+Outreach has not started. The site went public on 30 November; invitations go out once the free
+lessons are open.
 
 ### How it earns
 
@@ -185,8 +186,12 @@ the team has made a chip yet.
 | `eval` and `step`, as free reads | The verify page, and anyone's terminal |
 | `netlist` and `circuitInfo` | A learner's earlier chips become blocks on the lesson board; the verify page draws any chip |
 | One chip reused inside another | From lesson 8 a chip is built from the learner's own earlier chips. A chip that reuses anyone else's is refused |
+| DeWEB (the container opener, SiteRegistry, DomainBinding) | The whole site is stored on X Layer inside the container of chip 19, the Sillu-4 computer: 586 files in 1223 transactions, 0.178 OKB in all |
 
-The site is built as plain files so that it can be published on DeWEB. That has not been done yet.
+The course's site lives inside the computer the course ends with. Its on-chain name is
+19.2.417.tape. TapeOut's gateway reads every file from X Layer, checks it against its hash and
+serves it at https://19-2-417.tapekit.org/. https://sillu.dev serves the same build from a fast
+file host.
 
 Why this needs TapeOut and would not work elsewhere: on TapeOut the chain itself can run a chip.
 
@@ -313,8 +318,8 @@ cast call 0x99081e1D0CE916Cd5b2c53e769DFC3B000BFE9A4 "step(uint256,bytes,bytes)(
 The first line is the wallet that made the chip. The other two are the computer's new memory and its
 outputs: program counter 1, accumulator 1, carry 0.
 
-**2. Check a wallet's chips on the verify page (one minute).** Start the site with the two commands
-in [Quick start](#quick-start), then open `http://localhost:3100/verify/`.
+**2. Check a wallet's chips on the verify page (one minute).** Open https://sillu.dev/verify/, or the
+same page read from X Layer at https://19-2-417.tapekit.org/verify/.
 
 1. Press "No address at hand? Use Sillu's own".
 2. Expect 16 chips, "X Layer nodes that agree" at 2 / 2, and "From address to proof" at a second or
@@ -322,7 +327,7 @@ in [Quick start](#quick-start), then open `http://localhost:3100/verify/`.
 3. Pick the Sillu-4 computer and press "Beat" three times. Each beat is one free call to X Layer, and
    the lamps show its program counter going 1, 2, 3.
 
-**3. Build the first chip (30 seconds).** Open `http://localhost:3100/lessons/1/`, press "Skip to the
+**3. Build the first chip (30 seconds).** Open https://sillu.dev/lessons/1/, press "Skip to the
 board", and wire one NAND into a NOT gate with the guide. The lesson's tests run in your browser and
 pass. The "Sign in to tape it out" button is where a learner goes on from here; see
 [Where it stands](#where-it-stands) for why a tape-out is not open today.
