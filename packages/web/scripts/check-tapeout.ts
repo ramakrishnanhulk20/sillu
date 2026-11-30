@@ -125,6 +125,19 @@ const nonceOf = (who: Address) => client.getTransactionCount({ address: who });
 
 const mine = new Map<number, bigint>();
 const started = await client.getBalance({ address: learner });
+// The relay lets one learner make three free chips a minute. A person spends longer than that on a
+// lesson and this check does not, so when told to slow down it waits out the minute, once.
+async function freeAtAPersonsPace(lesson: (typeof course)[number], netlist: Hex) {
+  try {
+    return await tapeOutFree(client, provider, learner, lesson, netlist, await forkTokens(TOKENS, learner), RELAY);
+  } catch (err) {
+    if (!(err instanceof Problem) || err.code !== "slow-down") throw err;
+    console.log(`     lesson ${lesson.place}: the relay asked to slow down; waiting a minute, as a person would`);
+    await new Promise((done) => setTimeout(done, 61_000));
+    return await tapeOutFree(client, provider, learner, lesson, netlist, await forkTokens(TOKENS, learner), RELAY);
+  }
+}
+
 for (const lesson of course.slice(0, last)) {
   const netlist = designFor(lesson.place, mine);
   const access = await readAccess(client, lesson, learner);
@@ -136,7 +149,7 @@ for (const lesson of course.slice(0, last)) {
   check(access.missing === null && !access.paused, `lesson ${lesson.place}: nothing stands in the way (prerequisites passed, Fab open)`);
   const free = lesson.free && !paidOnly && access.freeOpen && access.freeTriesLeft > 0;
   const before = await client.getBalance({ address: learner });
-  const taped = free ? await tapeOutFree(client, provider, learner, lesson, netlist, await forkTokens(TOKENS, learner), RELAY) : await tapeOutPaid(client, provider, learner, lesson, netlist);
+  const taped = free ? await freeAtAPersonsPace(lesson, netlist) : await tapeOutPaid(client, provider, learner, lesson, netlist);
   const receipt = await client.getTransactionReceipt({ hash: taped.hash });
   let chip = await readChip(client, taped.circuitId);
   const afterTapeOut = chip.status;
