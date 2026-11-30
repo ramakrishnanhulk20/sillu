@@ -19,6 +19,7 @@
 //   --public           make the stored site public (readers refuse a site that is not)
 //   --prune            take down paths the chain holds and the folder does not
 //   --fallback <path>  the file served for an address that matches nothing (default 404.html)
+//   --fee-step <n>     when running again after a dropped send: 1, then 2, and so on
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
@@ -189,8 +190,13 @@ const pieces = work.flatMap(({ file, from }) =>
 );
 const block = await pub.getBlock();
 const baseFee = block.baseFeePerGas ?? (await pub.getGasPrice());
-const tip = 1n;
-const maxFeePerGas = baseFee * 2n + tip;
+// A run that goes on after the network dropped a send takes --fee-step 1, 2, and so on. Each step
+// offers a little more, so its transactions replace any copy a node still holds under the same
+// number, where an identical one would be refused as already known. A transaction pays the base fee
+// plus the tip, so the higher ceiling costs nothing and the tip is a few wei.
+const feeStep = BigInt(valueOf("--fee-step", "0"));
+const tip = 1n + feeStep;
+const maxFeePerGas = baseFee * (2n + feeStep) + tip;
 const expectedGas = pieces.reduce((sum, p) => sum + gasSeenFor(p.data.length, p.index === 0), 0n);
 const expectedCost = expectedGas * (baseFee + tip);
 
