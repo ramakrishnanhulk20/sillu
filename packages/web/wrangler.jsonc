@@ -15,8 +15,10 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
-  // Not reachable on a workers.dev address: the site goes public only on its own domain, added
-  // here as a route on the day it goes live.
+  // Not reachable on a workers.dev address: the site is public only at https://sillu.dev, which is
+  // attached to this Worker in the Cloudflare dashboard (Settings, Domains & Routes, Custom domain).
+  // It is not listed here on purpose: the deploy key on the build machine may deploy Workers but not
+  // change DNS, and a deploy leaves alone any domain its config does not list.
   "workers_dev": false,
   "preview_urls": false
 }
