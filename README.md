@@ -19,14 +19,14 @@ and no grader to trust.
 
 ## Where it stands
 
-As of 24 November 2026:
+As of 30 November 2026:
 
 | | |
 |---|---|
 | Contracts | Live on X Layer mainnet (chain 196) since 16 November 2026. Five contracts, none upgradeable, all source-verified. |
 | Course | 16 lessons on chain. Passed end to end once, by the team's own wallet: circuits 4 to 19 on the Sillu processor. |
 | Site | Lessons, a course page, a verify page and docs, live at https://sillu.dev since 30 November. The same files are stored on X Layer inside chip 19 and open at https://19-2-417.tapekit.org/ |
-| Open to learners | Not yet. The Fab holds no float and the daily free cap is 0, so a tape-out sent today reverts and spends nothing. |
+| Open to learners | Yes, since 30 November 2026. Lessons 1 to 7 are free, three tries each, signed in with an email or Google; Sillu pays the chip, the parts and the gas, up to 50 free chips a day across all learners. Lessons 8 to 16 cost 0.004 OKB each. |
 | Learners outside the team | None yet. |
 
 Everything a reader can check today is in [The two-minute judge path](#the-two-minute-judge-path).
@@ -130,7 +130,7 @@ Out of that the Fab pays TapeOut's fees, and Sillu keeps the rest.
 | A learner pays for one chip | 0.004 | none |
 | TapeOut's tape-out fee, paid out of that price | 0.0013 | |
 | TapeOut's fee on the parts, paid from Sillu's float | | 0.01, or 0.02 for the three chips that need both kinds of part |
-| A learner pays for the whole course, first three lessons free | 0.052 | none |
+| A learner pays for the whole course, first seven lessons free | 0.036 | none |
 | TapeOut receives from every learner who finishes | 0.0208 | 0.18 |
 
 The learner never holds BEM. Free lessons cost Sillu the same fees plus the gas, paid from a float in
@@ -155,7 +155,7 @@ the team has made a chip yet.
 - Build on a board from gates, and from the chips you made in earlier lessons. A guide names the next
   step whenever you ask; the first lesson is walked press by press.
 - See every test of the lesson run in your browser before you spend anything.
-- Tape out. X Layer makes the chip, runs the same tests itself and records the pass. The first three
+- Tape out. X Layer makes the chip, runs the same tests itself and records the pass. The first seven
   lessons are marked free, three tries each; the rest are paid in OKB alone.
 - Keep a credential for each lesson, with a picture drawn on chain. It cannot be transferred.
 
@@ -329,8 +329,8 @@ same page read from X Layer at https://19-2-417.tapekit.org/verify/.
 
 **3. Build the first chip (30 seconds).** Open https://sillu.dev/lessons/1/, press "Skip to the
 board", and wire one NAND into a NOT gate with the guide. The lesson's tests run in your browser and
-pass. The "Sign in to tape it out" button is where a learner goes on from here; see
-[Where it stands](#where-it-stands) for why a tape-out is not open today.
+pass. Press "Sign in to tape it out" and sign in with an email or Google: lesson 1 is free, so the
+learner pays nothing while X Layer makes the chip and records the pass.
 
 ## Quick start
 
