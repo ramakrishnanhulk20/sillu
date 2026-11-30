@@ -3401,3 +3401,142 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 .docs .prose > :first-child {
   margin-top: 0;
 }
+
+/* The link preview picture, 1200 by 630 (src/components/card/SocialCard.tsx). The hero's die and
+   scrim, held still: no pointer, no scroll, no pulses. */
+.lab-card {
+  min-height: 100vh;
+  background: var(--color-ink);
+}
+
+.card-frame {
+  --p: 0;
+  --lx: 0;
+  --ly: 0;
+  position: relative;
+  width: 1200px;
+  height: 630px;
+  overflow: hidden;
+  background: var(--color-ink);
+}
+
+.card-frame .die-stage {
+  left: 74%;
+  top: 50%;
+  width: 900px;
+  animation: none;
+}
+
+.card-frame .die-live {
+  display: none;
+}
+
+.card-frame .hero-scrim {
+  background:
+    linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.72) 24%, rgba(0, 0, 0, 0) 58%),
+    linear-gradient(to right, #000 0%, rgba(0, 0, 0, 0.84) 30%, rgba(0, 0, 0, 0) 62%);
+}
+
+.card-copy {
+  position: absolute;
+  z-index: 3;
+  left: 64px;
+  top: 88px;
+  max-width: 660px;
+}
+
+.card-eyebrow {
+  display: flex;
+  gap: 20px;
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  color: var(--color-text-3);
+}
+
+.card-zh {
+  font-family: var(--font-noto-sc), var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.card-title {
+  margin-top: 10px;
+  font-family: var(--font-anek-latin), sans-serif;
+  font-size: 230px;
+  font-weight: 700;
+  font-stretch: 125%;
+  line-height: 0.86;
+  letter-spacing: -0.04em;
+  color: var(--color-text);
+}
+
+.card-sentence {
+  margin-top: 26px;
+  max-width: 17em;
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1.1;
+  color: var(--color-text-2);
+}
+
+.card-sentence em {
+  font-style: normal;
+  color: var(--color-copper);
+}
+
+.card-credits {
+  position: absolute;
+  z-index: 3;
+  left: 64px;
+  bottom: 46px;
+  display: flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+}
+
+.card-credits > li {
+  display: flex;
+  align-items: center;
+}
+
+.card-credits > li + li::before {
+  content: "";
+  width: 1px;
+  height: 14px;
+  margin: 0 18px;
+  background: var(--color-line);
+}
+
+.card-site {
+  position: absolute;
+  z-index: 3;
+  right: 64px;
+  bottom: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  letter-spacing: 0.06em;
+  color: var(--color-copper);
+}
+
+.card-site svg {
+  width: 28px;
+  height: 28px;
+}
+
+.card-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  opacity: 0.08;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
