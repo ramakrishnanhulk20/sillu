@@ -27,6 +27,7 @@ out/
 dist/
 coverage/
 *.tsbuildinfo
+.wrangler/
 
 # Foundry
 packages/contracts/cache/
