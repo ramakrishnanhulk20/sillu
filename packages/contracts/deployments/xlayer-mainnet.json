@@ -487,5 +487,22 @@
         "operatorGasUsed": 152263
       }
     }
+  },
+  "site": {
+    "host": "https://sillu.dev",
+    "deweb": {
+      "name": "19.2.417.tape",
+      "gateway": "https://19-2-417.tapekit.org/",
+      "chip": 19,
+      "container": "0xE0829f208f884f8d68a60A0bC326CeF890D4A6Be",
+      "publishedAt": "2026-11-30",
+      "files": 586,
+      "transactions": 1223,
+      "okbSpent": "0.178",
+      "transactionsOfNote": [
+        { "step": "open chip 19's container, 0.08 OKB", "hash": "0xdb71f271eba55f1800b55d4e8f39a290b9e31a835942fa60ea4b8d1796c208a7", "block": 77246436 },
+        { "step": "make 19.2.417.tape public, free", "hash": "0x90b1000f91809ab3a518493d70803ccc15c556e31c3f291ef0683b276021579e", "block": 77248027 }
+      ]
+    }
   }
 }
