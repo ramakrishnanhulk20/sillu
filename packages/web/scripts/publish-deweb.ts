@@ -11,7 +11,7 @@
 // The signer must hold the chip. It is DEWEB_PRIVATE_KEY from the environment; on a private fork on
 // this machine, --unlocked <address> has the node sign instead, so a rehearsal needs no key.
 //
-//   --dir <folder>     the built site (default .next-site)
+//   --dir <folder>     the built site (default out, which npm run build writes without the lab)
 //   --chip <id>        the chip whose container holds the site (default 19, the computer)
 //   --rpc <url>        default X Layer's public endpoint
 //   --skip <prefix>    leave out paths that start with this; may be given more than once
@@ -91,7 +91,7 @@ function stop(message: string): never {
   process.exit(1);
 }
 
-const folder = resolve(web, valueOf("--dir", ".next-site"));
+const folder = resolve(web, valueOf("--dir", "out"));
 const chip = BigInt(valueOf("--chip", "19"));
 const rpcUrl = valueOf("--rpc", process.env.DEWEB_RPC_URL ?? xLayer.rpcUrls.default.http[0]);
 const skips = valuesOf("--skip");
@@ -128,6 +128,7 @@ const local: LocalFile[] = walk(folder)
     return { path, bytes, sha: `0x${createHash("sha256").update(bytes).digest("hex")}` as Hex, type, chunks };
   });
 if (!local.some((f) => f.path === "index.html")) stop(`${folder} has no index.html; build the site first`);
+if (local.some((f) => f.path.startsWith("lab/"))) stop(`${folder} holds the lab page, which is never published; publish the out/ folder that npm run build writes`);
 if (local.length > MAX_PATHS) stop(`${local.length} files; DeWEB readers list ${MAX_PATHS} at most`);
 
 // ---- what the chain holds

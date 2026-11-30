@@ -42,7 +42,7 @@ if (has("--serve-only")) {
   const built = spawnSync(process.execPath, [join(web, "node_modules/next/dist/bin/next"), "build"], {
     cwd: web,
     stdio: "inherit",
-    env: { ...process.env, NEXT_DIST_DIR: folder, ...(fork ? forkEnv : {}) },
+    env: { ...process.env, NEXT_DIST_DIR: folder, SILLU_LAB: "1", ...(fork ? forkEnv : {}) },
   });
   if (built.status !== 0) process.exit(built.status ?? 1);
   // The files a page's links pre-load, written again under the names a browser asks for.

@@ -1,11 +1,17 @@
 import { createMDX } from "fumadocs-mdx/next";
 import type { NextConfig } from "next";
 
+// The lab (src/app/lab/page.lab.tsx) is where a section is reviewed before it joins the site. Only
+// the dev server and the local review build (SILLU_LAB=1, set by scripts/site.mjs) include it; the
+// published build never does, since storing it on DeWEB would cost gas for a page nobody may see.
+const withLab = process.env.NODE_ENV === "development" || process.env.SILLU_LAB === "1";
+
 // The site is published as plain files (TapeOut's DeWEB serves files, not a server), so every page
 // is exported as static HTML and nothing may depend on a server at run time.
 const config: NextConfig = {
   output: "export",
   trailingSlash: true,
+  pageExtensions: [...(withLab ? ["lab.tsx"] : []), "mdx", "md", "jsx", "js", "tsx", "ts"],
   images: { unoptimized: true },
   reactStrictMode: true,
   devIndicators: false,
