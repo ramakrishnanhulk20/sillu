@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, formatEther, http, parseAbi } from "viem";
 import { CREDENTIAL, FAB, GRADER, SILLU_CIRCUITS, loadCourse } from "../src/lib/course.ts";
 import { SILLU_CONTRACTS, TAPEOUT_CONTRACTS } from "../src/lib/deployment.ts";
 import { REFERENCE_MAKER, RPC_URLS } from "../src/lib/site.ts";
@@ -181,7 +181,15 @@ const says = (sentence: string) => readme.includes(sentence);
 check("the README quotes what X Layer answers", says("0x01") && says("0x1100") && says(maker));
 check("the README counts 16 lessons, and the course has 16", says("16 lessons on chain") && course.length === 16);
 check("the README's price is every lesson's price", says("Every lesson is 0.004 OKB today") === course.every((lesson) => lesson.priceWei === 4_000_000_000_000_000n));
-check("the README's free lessons are the chain's", says("The first three\n  lessons are marked free") === (course.filter((lesson) => lesson.free).map((lesson) => lesson.place).join(",") === "1,2,3"));
+// The README names the free lessons as "the first N", so they must be the first N on chain, and the
+// whole-course price it gives must be the sum of the paid lessons' prices. A sentence may wrap.
+const flat = readme.replace(/\s+/g, " ");
+const freePlaces = course.filter((lesson) => lesson.free).map((lesson) => lesson.place);
+const firstN = freePlaces.every((place, i) => place === i + 1);
+const counted = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][freePlaces.length] ?? String(freePlaces.length);
+const wholeCourse = formatEther(course.filter((lesson) => !lesson.free).reduce((sum, lesson) => sum + lesson.priceWei, 0n));
+check("the README's free lessons are the chain's", firstN && flat.includes(`The first ${counted} lessons are marked free`), `chain: ${freePlaces.join(", ")}`);
+check("the README's price for the whole course is the chain's", flat.includes(`first ${counted} lessons free | ${wholeCourse} |`), `${wholeCourse} OKB`);
 check("the README says income is zero exactly while it is", says("Income so far is zero") === (income === 0n), `income ${income}`);
 check("the README says the Fab holds no float exactly while it holds none", says("The Fab holds no float") === (okbFloat === 0n && bemFloat === 0n), `OKB ${okbFloat}, BEM ${bemFloat}`);
 check("the README says the daily free cap is 0 exactly while it is", says("the daily free cap is 0") === (cap === 0n), `cap ${cap}`);
