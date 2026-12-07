@@ -18,8 +18,15 @@ export default function PrivySource({ report }: { report: (state: LearnerState) 
     <PrivyProvider
       appId={PRIVY_APP_ID}
       config={{
-        // OKX Wallet leads the list: Sillu lives on X Layer, and that is the wallet its people hold.
-        appearance: { theme: "dark", accentColor: "#D9822B", walletChainType: "ethereum-only", walletList: ["okx_wallet", "detected_ethereum_wallets", "metamask", "wallet_connect"] },
+        appearance: {
+          theme: "dark",
+          accentColor: "#D9822B",
+          landingHeader: "Sign in to Sillu",
+          loginMessage: "Free with email or Google, no crypto needed. Your chips are made on X Layer and kept under this account.",
+          walletChainType: "ethereum-only",
+          // OKX Wallet leads the list: Sillu lives on X Layer, and that is the wallet its people hold.
+          walletList: ["okx_wallet", "detected_ethereum_wallets", "metamask", "wallet_connect"],
+        },
         embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } },
         defaultChain: xlayer,
         supportedChains: [xlayer],
