@@ -375,7 +375,7 @@ export function VerifyScreen() {
             <dl className="verify-facts">
               <div>
                 <dt className="label">
-                  <T en="From address to proof" zh="从地址到证明" />
+                  <T en="Time to the first proven chip" zh="到第一颗芯片验证通过的用时" />
                 </dt>
                 <dd>{proved === null ? "..." : seconds(proved)}</dd>
               </div>
@@ -507,7 +507,7 @@ export function VerifyScreen() {
                 ))}
               </ol>
               <p className="verify-source label">
-                <T en={`Read from ${read.host} in ${ms(portfolio.ms)}`} zh={`从 ${read.host} 读取，用时 ${ms(portfolio.ms)}`} />
+                <T en={`Chip list read from ${read.host} in ${ms(portfolio.ms)}`} zh={`芯片列表从 ${read.host} 读取，用时 ${ms(portfolio.ms)}`} />
               </p>
             </aside>
           </div>
