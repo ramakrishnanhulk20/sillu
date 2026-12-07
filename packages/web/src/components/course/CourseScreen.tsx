@@ -176,7 +176,7 @@ export function CourseScreen() {
                 </p>
               ) : (
                 <button type="button" className="ghost ghost-strong" onClick={signIn} disabled={!ready || signedIn}>
-                  {signedIn ? <T en="Setting up your wallet..." zh="正在准备你的钱包..." /> : <T en="Sign in to see your chips" zh="登录查看你的芯片" />}
+                  {signedIn ? <T en="Setting up your account..." zh="正在准备你的账户..." /> : <T en="Sign in to see your chips" zh="登录查看你的芯片" />}
                 </button>
               )}
             </>

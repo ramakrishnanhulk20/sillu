@@ -7,8 +7,8 @@ export function Intro() {
       <T
         as="p"
         className="about-text"
-        en="Sillu is a course for people new to TapeOut. You wire a chip from NAND gates in your browser and tape it out, and the chain itself checks that it works. Pass a lesson and the next one opens. In the last one you build a small computer out of the chips you made on the way."
-        zh="Sillu 是为 TapeOut 新手准备的课程。你在浏览器里用 NAND 门连出一颗芯片，把它流片上链，由链本身来检查它是否正确。通过一课，下一课才会打开。最后一课，你会用自己一路做出的芯片，搭出一台小计算机。"
+        en="Sillu teaches chip design from scratch. You wire a chip from NAND gates in your browser, then tape it out: TapeOut makes it as a real circuit on X Layer, a public blockchain, and the chain itself checks that it works. You can practise any lesson; you tape them out in order, and each pass opens the next. In the last one you build a small computer out of the chips you made on the way."
+        zh="Sillu 从零开始教你设计芯片。你在浏览器里用 NAND 门连出一颗芯片，然后把它流片：TapeOut 会在公链 X Layer 上把它做成真正的电路，由链本身来检查它是否正确。每一课都可以先练习；流片要按顺序来，每通过一课，下一课的流片就会打开。最后一课，你会用自己一路做出的芯片，搭出一台小计算机。"
       />
       <T
         as="p"

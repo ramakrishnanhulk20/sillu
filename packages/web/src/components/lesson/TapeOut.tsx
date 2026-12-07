@@ -34,6 +34,35 @@ const okb = (wei: bigint) => {
   return dot === -1 ? text : text.slice(0, dot + 7).replace(/\.?0+$/, "");
 };
 
+function ShareChip({ address, lesson }: { address: string; lesson: CourseLesson }) {
+  const proof = `https://sillu.dev/verify/?address=${address}`;
+  const intent = (text: string) => `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(proof)}`;
+  return (
+    <>
+      <a
+        className="tape-next"
+        data-l="en"
+        lang="en"
+        href={intent(`I designed a ${lesson.name} chip in lesson ${lesson.place} of Sillu, and X Layer made it and checked it on chain. @silluchip`)}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Share your chip on X
+      </a>
+      <a
+        className="tape-next"
+        data-l="zh"
+        lang="zh-Hans"
+        href={intent(`我在 Sillu 第 ${lesson.place} 课设计了一颗 ${lesson.name} 芯片，X Layer 在链上把它造出来并检查通过了。@silluchip`)}
+        target="_blank"
+        rel="noreferrer"
+      >
+        分享到 X
+      </a>
+    </>
+  );
+}
+
 const STAGE_TEXT: Record<Path, Record<Stage, Words>> = {
   free: {
     confirm: { en: "Sign your design in the wallet prompt. It costs nothing.", zh: "请在钱包的确认窗口里为你的设计签名。这不花任何费用。" },
@@ -179,13 +208,13 @@ export function TapeOut({ lesson, course, netlist, blocked, hrefTo }: { lesson: 
     action = (
       <>
         <button type="button" className="button button-large" onClick={signIn} disabled={signedIn}>
-          {signedIn ? <T en="Setting up your wallet..." zh="正在准备你的钱包..." /> : <T en="Sign in to tape it out" zh="登录后流片上链" />}
+          {signedIn ? <T en="Setting up your account..." zh="正在准备你的账户..." /> : <T en="Sign in free to make your chip" zh="免费登录，制造你的芯片" />}
         </button>
         <T
           as="p"
           className="lesson-note"
-          en="Your chip passes every test here. Sign in and X Layer will make it and check it again. Signing in gives you a wallet if you do not have one."
-          zh="你的芯片在这里通过了全部测试。登录之后，X Layer 会把它制造出来并再检查一次。如果你还没有钱包，登录时会为你创建一个。"
+          en="Your chip passes every test here. Sign in with email or Google (free, no crypto needed) and X Layer makes it as a real circuit and checks it again. Your progress is kept, and you get a page anyone can open to see that you passed."
+          zh="你的芯片在这里通过了全部测试。用邮箱或 Google 免费登录（不需要任何加密货币），X Layer 就会把它做成真正的电路，并再检查一次。你的进度会被保存，你还会得到一个任何人都能打开、证明你通过了的页面。"
         />
       </>
     );
@@ -289,11 +318,14 @@ export function TapeOut({ lesson, course, netlist, blocked, hrefTo }: { lesson: 
               en={`Chip ${access.passedChip} earned this wallet the credential. You can tape out another design for it: the smallest passing chip holds the lesson's record.`}
               zh={`芯片 ${access.passedChip} 为这个钱包赢得了证书。你还可以为这节课再流片别的设计：通过测试的最小芯片保持这节课的纪录。`}
             />
-            {next !== undefined ? (
-              <a className="tape-next" href={hrefTo(next.place)}>
-                <T en={`Next: lesson ${next.place}, ${next.name}`} zh={`下一课：第 ${next.place} 课，${next.name}`} />
-              </a>
-            ) : null}
+            <p className="tape-links">
+              {address !== undefined ? <ShareChip address={address} lesson={lesson} /> : null}
+              {next !== undefined ? (
+                <a className="tape-next" href={hrefTo(next.place)}>
+                  <T en={`Next: lesson ${next.place}, ${next.name}`} zh={`下一课：第 ${next.place} 课，${next.name}`} />
+                </a>
+              ) : null}
+            </p>
           </div>
         </div>
       ) : null}
@@ -378,6 +410,7 @@ export function TapeOut({ lesson, course, netlist, blocked, hrefTo }: { lesson: 
                   <T en="See the transaction" zh="查看交易" />
                 </a>
               ) : null}
+              {phase.result.chip.status === "passed" && learner !== null ? <ShareChip address={learner.address} lesson={lesson} /> : null}
               {phase.result.chip.status === "passed" && next !== undefined ? (
                 <a className="tape-next" href={hrefTo(next.place)}>
                   <T en={`Next: lesson ${next.place}, ${next.name}`} zh={`下一课：第 ${next.place} 课，${next.name}`} />

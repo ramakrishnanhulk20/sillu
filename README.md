@@ -330,7 +330,7 @@ same page read from X Layer at https://19-2-417.tapekit.org/verify/.
 
 **3. Build the first chip (30 seconds).** Open https://sillu.dev/lessons/1/, press "Skip to the
 board", and wire one NAND into a NOT gate with the guide. The lesson's tests run in your browser and
-pass. Press "Sign in to tape it out" and sign in with an email or Google: lesson 1 is free, so the
+pass. Press "Sign in free to make your chip" and sign in with an email or Google: lesson 1 is free, so the
 learner pays nothing while X Layer makes the chip and records the pass.
 
 ## Quick start
