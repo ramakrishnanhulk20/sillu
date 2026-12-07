@@ -26,7 +26,7 @@ export function Hero() {
         </nav>
         <div className="hero-nav-end">
           <LanguageSwitch />
-          <a className="button button-small" href="/lessons/">
+          <a className="button button-small" href="/lessons/1/">
             <span className="max-sm:hidden">
               <T en="Build your first chip" zh="做出你的第一颗芯片" />
             </span>
@@ -58,7 +58,7 @@ export function Hero() {
           }
         />
         <div className="hero-actions">
-          <a className="button button-large" href="/lessons/">
+          <a className="button button-large" href="/lessons/1/">
             <T en="Build your first chip" zh="做出你的第一颗芯片" />
           </a>
           <T as="p" className="hero-note" en="Lesson 1 starts in your browser. No wallet needed." zh="第一课在浏览器里开始，不需要钱包。" />

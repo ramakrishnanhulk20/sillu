@@ -151,7 +151,7 @@ export function Story() {
 
       <div className="story-end">
         <T as="p" className="story-end-text" en="You will build every one of these, starting with the gate." zh="上面的每一颗，你都会亲手做出来，就从这个门开始。" />
-        <a className="button button-large" href="/lessons/">
+        <a className="button button-large" href="/lessons/1/">
           <T en="Build your first chip" zh="做出你的第一颗芯片" />
         </a>
       </div>
