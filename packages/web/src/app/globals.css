@@ -2141,7 +2141,22 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
 }
 
 @media (max-width: 860px) {
+  .lesson-bar {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 10px;
+    padding-top: 14px;
+    padding-bottom: 12px;
+  }
+
   .lesson-nav {
+    order: 3;
+    flex-basis: 100%;
+    gap: 20px;
+    margin-left: 0;
+  }
+
+  .lesson-nav .navlink-back {
     display: none;
   }
 }

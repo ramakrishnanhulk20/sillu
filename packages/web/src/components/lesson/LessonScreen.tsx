@@ -472,7 +472,7 @@ export function LessonScreen({ place }: { place: number }) {
             <T en="All lessons" zh="全部课程" />
           </a>
           {previous ? (
-            <a className="navlink" href={hrefTo(previous.place)}>
+            <a className="navlink navlink-back" href={hrefTo(previous.place)}>
               <T en={`Back: ${previous.name}`} zh={`上一课：${previous.name}`} />
             </a>
           ) : null}
@@ -481,6 +481,9 @@ export function LessonScreen({ place }: { place: number }) {
               <T en={`Next: ${following.name}`} zh={`下一课：${following.name}`} />
             </a>
           ) : null}
+          <a className="navlink" href="/docs/">
+            <T en="Docs" zh="文档" />
+          </a>
         </nav>
         <div className="lesson-bar-end">
           <LanguageSwitch />
