@@ -3540,3 +3540,82 @@ html[data-lang="zh"] .lang button[data-set="zh"] {
   mix-blend-mode: overlay;
   pointer-events: none;
 }
+
+/* The X header picture, 1500 by 500 (src/components/card/XBanner.tsx). The card's parts in a strip;
+   the words start at x 400, clear of the round profile picture X sets over the bottom-left. */
+.banner-frame {
+  --p: 0;
+  --lx: 0;
+  --ly: 0;
+  position: relative;
+  width: 1500px;
+  height: 500px;
+  overflow: hidden;
+  background: var(--color-ink);
+}
+
+.banner-frame .die-stage {
+  left: 80%;
+  top: 52%;
+  width: 980px;
+  animation: none;
+}
+
+.banner-frame .die-live {
+  display: none;
+}
+
+.banner-frame .hero-scrim {
+  background:
+    linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.6) 22%, rgba(0, 0, 0, 0) 55%),
+    linear-gradient(to right, #000 0%, #000 24%, rgba(0, 0, 0, 0.86) 46%, rgba(0, 0, 0, 0) 72%);
+}
+
+.banner-copy {
+  position: absolute;
+  z-index: 3;
+  left: 400px;
+  top: 74px;
+  max-width: 640px;
+}
+
+.banner-title {
+  margin-top: 8px;
+  font-family: var(--font-anek-latin), sans-serif;
+  font-size: 176px;
+  font-weight: 700;
+  font-stretch: 125%;
+  line-height: 0.86;
+  letter-spacing: -0.04em;
+  color: var(--color-text);
+}
+
+.banner-sentence {
+  margin-top: 22px;
+  max-width: 19em;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1.1;
+  color: var(--color-text-2);
+}
+
+.banner-sentence em {
+  font-style: normal;
+  color: var(--color-copper);
+}
+
+.banner-site {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  color: var(--color-copper);
+}
+
+.banner-site svg {
+  width: 26px;
+  height: 26px;
+}
