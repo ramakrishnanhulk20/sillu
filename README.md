@@ -254,7 +254,7 @@ sequenceDiagram
     L->>L: sign the design (learner, lesson, netlist hash, pins, nonce, deadline)
     L->>R: signed design + netlist
     R->>R: check identity and rate limits, simulate the call
-    R->>F: tapeOutSponsored(design, signature, netlist)
+    R->>F: tapeOutSponsored with the design, signature and netlist
     F->>F: check signature, lesson, free tries, daily cap
     F->>T: mint parts (BEM from the float)
     F->>T: tapeout (0.0013 OKB from the float)
