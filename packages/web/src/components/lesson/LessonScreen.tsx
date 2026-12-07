@@ -148,6 +148,40 @@ function PortDot({ at, className, label, onPress, reach = REACH }: { at: Port; c
   );
 }
 
+/**
+ * Keeps the guide card from moving the board under the learner's pointer. While the guide is open
+ * the card never shrinks, and when a longer step makes it grow the page scrolls by the same amount,
+ * so the ring about to be pressed stays where it was. A new window width measures the card afresh.
+ */
+function holdHeight(box: HTMLDivElement | null) {
+  if (box === null) return;
+  // Measured to the fraction of a pixel: a whole-pixel reading lets the card creep by a fraction.
+  const height = () => box.getBoundingClientRect().height;
+  let tallest = height();
+  let wide = window.innerWidth;
+  box.style.minHeight = `${tallest}px`;
+  const watch = new ResizeObserver(() => {
+    const now = height();
+    if (now <= tallest) return;
+    window.scrollBy(0, now - tallest);
+    tallest = now;
+    box.style.minHeight = `${now}px`;
+  });
+  const resize = () => {
+    if (window.innerWidth === wide) return;
+    wide = window.innerWidth;
+    box.style.minHeight = "";
+    tallest = height();
+    box.style.minHeight = `${tallest}px`;
+  };
+  watch.observe(box);
+  window.addEventListener("resize", resize);
+  return () => {
+    watch.disconnect();
+    window.removeEventListener("resize", resize);
+  };
+}
+
 export function LessonScreen({ place }: { place: number }) {
   const [course, setCourse] = useState<CourseLesson[] | "failed" | null>(null);
   const [rows, setRows] = useState<Uint8Array | null>(null);
@@ -436,18 +470,25 @@ export function LessonScreen({ place }: { place: number }) {
     const key = `${lesson.place}:${el.getAttribute("cx")},${el.getAttribute("cy")}`;
     if (revealed.current === key) return;
     revealed.current = key;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const spot = el.getBoundingClientRect();
-    // A board with many parts is taller than the screen: the page itself moves to the spot too.
-    const centre = spot.top + spot.height / 2;
-    if (window.innerHeight > 0 && (centre < 96 || centre > window.innerHeight - 96)) {
-      window.scrollBy({ top: centre - window.innerHeight / 2, behavior: calm ? "auto" : "smooth" });
-    }
-    if (box.scrollWidth <= box.clientWidth) return;
-    const frame = box.getBoundingClientRect();
-    const middle = spot.left + spot.width / 2;
-    if (middle > frame.left + 32 && middle < frame.right - 32) return;
-    box.scrollTo({ left: box.scrollLeft + middle - frame.left - frame.width / 2, behavior: calm ? "auto" : "smooth" });
+    // Two frames on, after holdHeight has moved the page for a taller guide card: an instant scroll
+    // cuts a smooth one short, so this one starts only once the card has settled.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!el.isConnected) return;
+        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const spot = el.getBoundingClientRect();
+        // A board with many parts is taller than the screen: the page itself moves to the spot too.
+        const centre = spot.top + spot.height / 2;
+        if (window.innerHeight > 0 && (centre < 96 || centre > window.innerHeight - 96)) {
+          window.scrollBy({ top: centre - window.innerHeight / 2, behavior: calm ? "auto" : "smooth" });
+        }
+        if (box.scrollWidth <= box.clientWidth) return;
+        const frame = box.getBoundingClientRect();
+        const middle = spot.left + spot.width / 2;
+        if (middle > frame.left + 32 && middle < frame.right - 32) return;
+        box.scrollTo({ left: box.scrollLeft + middle - frame.left - frame.width / 2, behavior: calm ? "auto" : "smooth" });
+      }),
+    );
   };
 
   const portClass = (role: "source" | "target", isArmed: boolean, open: boolean) =>
@@ -635,7 +676,7 @@ export function LessonScreen({ place }: { place: number }) {
 
         <section className="lesson-work">
           {guide ? (
-            <div className={`coach${step.done ? " is-done" : ""}`} aria-live="polite">
+            <div ref={holdHeight} className={`coach${step.done ? " is-done" : ""}`} aria-live="polite">
               <div className="coach-head">
                 <p className="label coach-label">
                   <T en="Guide" zh="向导" />
