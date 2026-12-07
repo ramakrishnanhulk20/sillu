@@ -62,6 +62,12 @@ export function Footer() {
             <h2 className="label">
               <T en="Elsewhere" zh="其他" />
             </h2>
+            <a href="https://github.com/ramakrishnanhulk20/sillu" target="_blank" rel="noreferrer">
+              GitHub
+            </a>
+            <a href="https://youtu.be/M_eG-13vwa8" target="_blank" rel="noreferrer">
+              <T en="Demo video" zh="演示视频" />
+            </a>
             <a href="https://x.com/silluchip" target="_blank" rel="noreferrer">
               X
             </a>

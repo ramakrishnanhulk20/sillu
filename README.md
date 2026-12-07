@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://sillu.dev">Live app</a> · <a href="https://19-2-417.tapekit.org/">Read from X Layer</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="docs/security/threat-model.md">Threat model</a> · <a href="packages/contracts/deployments/xlayer-mainnet.json">Deployment record</a> · <a href="https://x.com/silluchip">X</a>
+  <a href="https://sillu.dev">Live app</a> · <a href="https://youtu.be/M_eG-13vwa8">Demo video</a> · <a href="https://19-2-417.tapekit.org/">Read from X Layer</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="docs/security/threat-model.md">Threat model</a> · <a href="packages/contracts/deployments/xlayer-mainnet.json">Deployment record</a> · <a href="https://x.com/silluchip">X</a>
 </p>
 
 Sillu is the Tamil word for chip, and a chip is what every lesson leaves you with. We help people new
@@ -323,7 +323,7 @@ outputs: program counter 1, accumulator 1, carry 0.
 same page read from X Layer at https://19-2-417.tapekit.org/verify/.
 
 1. Press "No address at hand? Use Sillu's own".
-2. Expect 16 chips, "X Layer nodes that agree" at 2 / 2, and "From address to proof" at a second or
+2. Expect 16 chips, "X Layer nodes that agree" at 2 / 2, and "Time to the first proven chip" at a second or
    two.
 3. Pick the Sillu-4 computer and press "Beat" three times. Each beat is one free call to X Layer, and
    the lamps show its program counter going 1, 2, 3.
